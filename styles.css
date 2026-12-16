@@ -254,6 +254,35 @@ h1, h2, h3 { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
   padding: 6px 10px;
 }
 
+.stage-panel { display: flex; flex-direction: column; gap: 12px; }
+.btn-start-hero { font-size: 15.5px; min-height: 52px; letter-spacing: 0.2px; }
+.overview-list-header { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 700; color: #334155; padding: 2px 2px 0; }
+
+.focus-mini-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 7px 10px;
+}
+.mini-back-btn {
+  border: 1px solid #DDD6FE;
+  background: #F5F3FF;
+  color: #5D2B7E;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  min-height: 36px;
+}
+.focus-step-label { font-size: 13px; font-weight: 700; color: #1E293B; }
+.mini-progress-track { height: 5px; background: #E2E8F0; border-radius: 999px; overflow: hidden; margin-top: -6px; }
+.focus-footer-note { text-align: center; padding-top: 2px; }
+
 .a-plus-btn {
   background: rgba(255,255,255,0.16);
   color: #fff;

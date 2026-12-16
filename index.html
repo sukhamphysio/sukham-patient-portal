@@ -72,34 +72,62 @@
       </div>
     </section>
 
-    <!-- Active Guided Step-by-Step Rehab Deck -->
+    <!-- Active Guided 3-Stage Flow -->
     <section id="view-active" class="hidden">
-      <div class="card patient-banner">
-        <div class="patient-banner-top">
-          <div>
-            <div class="banner-eyebrow">🏋️‍♂️ HOME EXERCISE PROGRAM FOR</div>
-            <h1 id="active-patient-name">Patient</h1>
+      <!-- STAGE 1: START / OVERVIEW PAGE -->
+      <div id="stage-overview" class="stage-panel">
+        <div class="card patient-banner">
+          <div class="patient-banner-top">
+            <div>
+              <div class="banner-eyebrow">🏋️‍♂️ HOME EXERCISE PROGRAM FOR</div>
+              <h1 id="active-patient-name">Patient</h1>
+            </div>
+            <span class="status-pill-active">● Active Plan</span>
           </div>
-          <span class="status-pill-active">● Active Plan</span>
+          <div class="progress-wrap">
+            <div class="progress-label"><span id="progress-text">0 of 0 Done Today</span><span id="progress-pct" class="pct-pill">0%</span></div>
+            <div class="progress-track"><div id="progress-fill" class="progress-fill" style="width:0%"></div></div>
+          </div>
         </div>
-        <div class="progress-wrap">
-          <div class="progress-label"><span id="progress-text">0 of 0 Done Today</span><span id="progress-pct" class="pct-pill">0%</span></div>
-          <div class="progress-track"><div id="progress-fill" class="progress-fill" style="width:0%"></div></div>
+
+        <div class="safety-banner">
+          <strong>⚠️ Safety First:</strong> Stop immediately if you feel sharp pain, dizziness, tingling, or numbness, and contact Sukham Physio.
         </div>
-        <!-- Clickable Step Pills -->
-        <div id="step-pills-bar" class="step-pills-bar"></div>
+
+        <button type="button" id="btn-start-guided" class="btn btn-primary btn-full btn-start-hero">▶ Start Today's Exercises</button>
+
+        <div class="overview-list-header">
+          <span>📋 Your Prescribed Exercises</span>
+          <button type="button" id="btn-goto-checkin-from-overview" class="view-mode-link" style="padding:0;">Go to Check-In →</button>
+        </div>
+        <div id="overview-exercise-list" class="exercise-list"></div>
       </div>
 
-      <div class="safety-banner">
-        <strong>⚠️ Safety First:</strong> Stop immediately if you feel sharp pain, dizziness, tingling, or numbness, and contact Sukham Physio.
+      <!-- STAGE 2: FOCUS SINGLE-EXERCISE PAGE (Zero Scroll Clutter) -->
+      <div id="stage-exercise" class="stage-panel hidden">
+        <div class="focus-mini-bar">
+          <button type="button" class="mini-back-btn" onclick="openOverview()">← All Exercises</button>
+          <span id="focus-step-label" class="focus-step-label">Exercise 1 of 5</span>
+          <span id="focus-pct-pill" class="pct-pill">0%</span>
+        </div>
+        <div class="mini-progress-track"><div id="mini-progress-fill" class="progress-fill" style="width:0%"></div></div>
+
+        <div id="exercise-stage" class="exercise-stage"></div>
+
+        <div class="focus-footer-note">
+          <button type="button" class="view-mode-link" onclick="openOverview()">📋 Click here to view all exercises</button>
+        </div>
       </div>
 
-      <!-- Animated Single-Exercise Stage (or All-List fallback) -->
-      <div id="exercise-stage" class="exercise-stage"></div>
+      <!-- STAGE 3: FINAL CHECK-IN & LIVE VIDEO CONSULT PAGE -->
+      <div id="stage-checkin" class="stage-panel hidden">
+        <div class="focus-mini-bar">
+          <button type="button" class="mini-back-btn" onclick="openOverview()">← All Exercises</button>
+          <span class="focus-step-label">Today's Check-In</span>
+          <span id="checkin-done-pill" class="pct-pill">Done</span>
+        </div>
 
-      <!-- Final Check-In Slide (Shown on Check-In step or List view) -->
-      <div id="checkin-stage" class="checkin-stage hidden">
-        <div class="card pain-card">
+        <div class="card pain-card slide-animate">
           <div class="pain-header-row">
             <h3>📊 Today's Check-In</h3>
             <span id="pain-val-badge" class="vas-pill vas-mild">3 / 10 (Mild)</span>
@@ -120,10 +148,10 @@
           <p class="video-desc">Book a <strong>Live WhatsApp Video Assessment &amp; Exercise Session (Chargeable)</strong> from the comfort of your home.</p>
           <a id="btn-book-video-call" href="#" class="btn btn-whatsapp btn-full" style="margin-top:10px;">💬 Schedule WhatsApp Video Session</a>
         </div>
-      </div>
 
-      <div style="text-align:center;">
-        <button type="button" id="btn-toggle-view-mode" class="view-mode-link">📋 View All Exercises as List</button>
+        <div class="focus-footer-note">
+          <button type="button" class="view-mode-link" onclick="openOverview()">📋 Click here to view all exercises</button>
+        </div>
       </div>
     </section>
   </main>
