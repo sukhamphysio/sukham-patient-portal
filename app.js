@@ -9,20 +9,15 @@ let verifiedPin = localStorage.getItem(storageKey) || "";
 let exercises = [];
 let completedSet = new Set();
 let skippedSet = new Set();
-const FOUR_HOURS_MS = 4 * 60 * 60 * 1000;
 let activeStage = "overview"; // 'overview' | 'exercise' | 'all-exercises' | 'checkin' | 'complete'
 let currentStep = 0;
 let isSavingLog = false;
 let vasInteracted = false;
 let isSessionLocked = false;
-let currentSessionNo = 1;
-let todaySessionsCount = 0;
-let round1CreatedAt = null;
-let round2CreatedAt = null;
 let lockedPainScore = null;
 
-function getDraftKey(sessNo = currentSessionNo) {
-  return `sukham_draft_${token}_${getTodayLocal()}_s${sessNo}`;
+function getDraftKey() {
+  return `sukham_draft_${token}_${getTodayLocal()}`;
 }
 function saveDraftToLocal() {
   try {
@@ -41,18 +36,8 @@ function loadDraftFromLocal() {
     if (Array.isArray(d.skipped)) d.skipped.forEach(x => skippedSet.add(x));
   } catch (_) {}
 }
-function clearDraftFromLocal(sessNo = currentSessionNo) {
-  try { localStorage.removeItem(getDraftKey(sessNo)); } catch (_) {}
-}
-function canStartRound2Now() {
-  if (todaySessionsCount !== 1 || !round1CreatedAt) return false;
-  const t = Date.parse(round1CreatedAt);
-  return !Number.isNaN(t) && (Date.now() - t >= FOUR_HOURS_MS);
-}
-function formatUnlockTime(isoStr) {
-  const t = Date.parse(isoStr || "");
-  if (Number.isNaN(t)) return "4 hours";
-  return new Date(t + FOUR_HOURS_MS).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+function clearDraftFromLocal() {
+  try { localStorage.removeItem(getDraftKey()); } catch (_) {}
 }
 
 function showView(id) {
@@ -144,31 +129,15 @@ async function verifyAndLoad(pin) {
     completedSet = new Set();
     skippedSet = new Set();
     const todayLogs = Array.isArray(data.today_logs) ? data.today_logs : (data.today_log ? [data.today_log] : []);
-    todaySessionsCount = todayLogs.length;
 
-    const todayStr = getTodayLocal();
-    const r1 = todayLogs.find(l => l.log_date === todayStr) || todayLogs[todayLogs.length - 1] || null;
-    const r2 = todayLogs.find(l => String(l.log_date || "").includes("#2")) || (todayLogs.length >= 2 ? todayLogs[0] : null);
-    round1CreatedAt = r1?.created_at || null;
-    round2CreatedAt = r2?.created_at || null;
-
-    if (todayLogs.length >= 2) {
-      currentSessionNo = 2;
+    if (todayLogs.length >= 1) {
       isSessionLocked = true;
-      const latest = r2 || todayLogs[0];
+      const latest = todayLogs[0];
       try { JSON.parse(latest.completed_json || "[]").forEach(x => completedSet.add(x)); } catch (_) {}
       try { JSON.parse(latest.skipped_json || "[]").forEach(x => skippedSet.add(x)); } catch (_) {}
       lockedPainScore = latest.pain_score ?? null;
       vasInteracted = false;
-    } else if (todayLogs.length === 1 && !canStartRound2Now()) {
-      currentSessionNo = 1;
-      isSessionLocked = true;
-      try { JSON.parse(r1.completed_json || "[]").forEach(x => completedSet.add(x)); } catch (_) {}
-      try { JSON.parse(r1.skipped_json || "[]").forEach(x => skippedSet.add(x)); } catch (_) {}
-      lockedPainScore = r1.pain_score ?? null;
-      vasInteracted = false;
     } else {
-      currentSessionNo = todayLogs.length === 1 ? 2 : 1;
       isSessionLocked = false;
       lockedPainScore = null;
       vasInteracted = false;
@@ -185,7 +154,6 @@ async function verifyAndLoad(pin) {
     const nextPending = exercises.findIndex(e => !completedSet.has(e.name) && !skippedSet.has(e.name));
     currentStep = nextPending >= 0 ? nextPending : 0;
 
-    renderSessionBannerNote();
     renderOverviewAndStage();
     showView("view-active");
     showStage("overview");
@@ -315,13 +283,8 @@ function renderOverviewAndStage() {
       const titleEl = document.getElementById("locked-title");
       const descEl = document.getElementById("locked-desc");
       const pillEl = document.getElementById("locked-stats-pill");
-      if (todaySessionsCount >= 2) {
-        if (titleEl) titleEl.textContent = "All Done for Today (2 of 2 Submitted)";
-        if (descEl) descEl.textContent = "You have already submitted both daily updates allowed today. You can still watch your exercise videos anytime — see you tomorrow!";
-      } else {
-        if (titleEl) titleEl.textContent = "Round #1 Update Already Submitted";
-        if (descEl) descEl.textContent = `Your Round #1 update is saved. Round #2 unlocks 4 hours after Round #1 (at ${formatUnlockTime(round1CreatedAt)}).`;
-      }
+      if (titleEl) titleEl.textContent = "Today's Update Already Submitted";
+      if (descEl) descEl.textContent = "You have already submitted today's exercise & pain update. You can still watch your exercise videos anytime — see you tomorrow!";
       if (pillEl) {
         const painTxt = lockedPainScore !== null && lockedPainScore !== undefined ? ` • Pain: ${lockedPainScore}/10` : "";
         pillEl.textContent = `${doneCount}/${total} Exercises Done${painTxt}`;
@@ -382,7 +345,6 @@ window.markExercise = (idx, action) => {
     completedSet.delete(ex.name);
   }
   saveDraftToLocal();
-  renderSessionBannerNote();
   if (idx + 1 < exercises.length) {
     openExerciseStep(idx + 1);
   } else {
@@ -426,7 +388,7 @@ async function saveDailyLog() {
         token,
         pin_last4: verifiedPin,
         log_date: getTodayLocal(),
-        session_no: currentSessionNo,
+        session_no: 1,
         completed: Array.from(completedSet),
         skipped: Array.from(skippedSet),
         pain_score: painVal,
@@ -435,14 +397,9 @@ async function saveDailyLog() {
     });
     const res = await resp.json();
     if (res.success) {
-      const nowIso = new Date().toISOString();
-      if (currentSessionNo === 1) round1CreatedAt = nowIso;
-      else round2CreatedAt = nowIso;
-      clearDraftFromLocal(currentSessionNo);
+      clearDraftFromLocal();
       isSessionLocked = true;
       lockedPainScore = painVal;
-      todaySessionsCount = Math.max(todaySessionsCount, currentSessionNo);
-      renderSessionBannerNote();
       renderOverviewAndStage();
 
       const nowTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -452,17 +409,11 @@ async function saveDailyLog() {
       const sumEl = document.getElementById("complete-summary-text");
       const pillEl = document.getElementById("complete-stats-pill");
       const cdEl = document.getElementById("complete-cooldown-note");
-      const r2Btn = document.getElementById("btn-complete-round2");
 
-      if (titleEl) titleEl.textContent = currentSessionNo > 1 ? "Done with Round #2 Today!" : "Done with Today's Exercises!";
-      if (sumEl) sumEl.textContent = `Great job! Your Round #${currentSessionNo} progress was synced with Dr. Disha at ${nowTime}.`;
+      if (titleEl) titleEl.textContent = "Done with Today's Exercises!";
+      if (sumEl) sumEl.textContent = `Great job! Your progress was synced with Dr. Disha at ${nowTime}.`;
       if (pillEl) pillEl.textContent = `${doneCount}/${exercises.length} Exercises Done • Pain: ${painBadgeText}`;
-      if (cdEl) {
-        cdEl.textContent = currentSessionNo === 1
-          ? `⏳ Round #2 unlocks after 4 hours (at ${formatUnlockTime(round1CreatedAt)}).`
-          : `✓ Both daily updates (2 of 2) completed for today! See you tomorrow.`;
-      }
-      if (r2Btn) r2Btn.classList.toggle("hidden", !canStartRound2Now());
+      if (cdEl) cdEl.textContent = "✓ Today's update is complete. You can still re-watch your exercise videos anytime — see you tomorrow!";
       if (msgEl) msgEl.classList.add("hidden");
       showStage("complete");
     } else {
@@ -486,48 +437,6 @@ async function saveDailyLog() {
     }
   }
 }
-
-function renderSessionBannerNote() {
-  let noteEl = document.getElementById("session-round-note");
-  if (!noteEl) {
-    const progWrap = document.querySelector(".patient-banner .progress-wrap");
-    if (!progWrap) return;
-    noteEl = document.createElement("div");
-    noteEl.id = "session-round-note";
-    noteEl.style.cssText = "margin-top:8px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; font-size:11.5px; color:#475569;";
-    progWrap.after(noteEl);
-  }
-  let statusText = "Session #1 of 2 Today";
-  if (todaySessionsCount >= 2) {
-    statusText = "✓ 2 of 2 Sessions Submitted Today";
-  } else if (todaySessionsCount === 1 && !canStartRound2Now()) {
-    statusText = `✓ Round #1 Submitted • Round #2 unlocks at ${formatUnlockTime(round1CreatedAt)}`;
-  } else if (todaySessionsCount === 1 && canStartRound2Now()) {
-    statusText = currentSessionNo === 2 ? "✓ Round #1 Done • Session #2 of 2 Today" : "✓ Round #1 Done • Round #2 Ready!";
-  }
-  const showNewRoundBtn = canStartRound2Now() && currentSessionNo < 2;
-  noteEl.innerHTML = `
-    <span style="font-weight:600; color:#5D2B7E;">${statusText}</span>
-    ${showNewRoundBtn ? `<button type="button" onclick="startAnotherRoundToday()" style="border:1px solid #8B5CF6; background:#F3E8FF; color:#5D2B7E; font-weight:700; font-size:11px; padding:3px 9px; border-radius:999px; cursor:pointer;">🔄 Start Round #2</button>` : ""}
-  `;
-}
-
-window.startAnotherRoundToday = () => {
-  if (!canStartRound2Now()) return;
-  currentSessionNo = 2;
-  isSessionLocked = false;
-  lockedPainScore = null;
-  completedSet = new Set();
-  skippedSet = new Set();
-  currentStep = 0;
-  vasInteracted = false;
-  updateVasBadge(3, false);
-  document.getElementById("patient-note-input").value = "";
-  document.getElementById("save-status-msg")?.classList.add("hidden");
-  renderOverviewAndStage();
-  renderSessionBannerNote();
-  openExerciseStep(0);
-};
 
 const largeTextBtn = document.getElementById("btn-toggle-large-text");
 if (largeTextBtn) {
