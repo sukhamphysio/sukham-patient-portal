@@ -11,6 +11,8 @@ let completedSet = new Set();
 let skippedSet = new Set();
 let expandedIdx = 0;
 let isSavingLog = false;
+let currentSessionNo = 1;
+let todaySessionsCount = 0;
 
 function showView(id) {
   ["view-loading", "view-pin", "view-error", "view-ended", "view-active"].forEach(v => {
@@ -84,19 +86,33 @@ async function verifyAndLoad(pin) {
     exercises = Array.isArray(data.exercises) ? data.exercises : [];
     completedSet = new Set();
     skippedSet = new Set();
-    if (data.today_log) {
-      try { JSON.parse(data.today_log.completed_json || "[]").forEach(x => completedSet.add(x)); } catch (_) {}
-      try { JSON.parse(data.today_log.skipped_json || "[]").forEach(x => skippedSet.add(x)); } catch (_) {}
-      if (data.today_log.pain_score !== null && data.today_log.pain_score !== undefined) {
-        document.getElementById("pain-slider").value = data.today_log.pain_score;
-        updateVasBadge(data.today_log.pain_score);
+    const todayLogs = Array.isArray(data.today_logs) ? data.today_logs : (data.today_log ? [data.today_log] : []);
+    todaySessionsCount = todayLogs.length;
+
+    const latest = todayLogs[0] || null;
+    const fourHoursMs = 4 * 60 * 60 * 1000;
+    const latestAgeMs = latest && latest.created_at ? (Date.now() - Date.parse(latest.created_at)) : 0;
+
+    if (latest && (latestAgeMs < fourHoursMs || todayLogs.length >= 2)) {
+      // Same session (<4h) OR already hit max 2 rounds today: restore latest round
+      currentSessionNo = Math.min(2, todayLogs.length);
+      try { JSON.parse(latest.completed_json || "[]").forEach(x => completedSet.add(x)); } catch (_) {}
+      try { JSON.parse(latest.skipped_json || "[]").forEach(x => skippedSet.add(x)); } catch (_) {}
+      if (latest.pain_score !== null && latest.pain_score !== undefined) {
+        document.getElementById("pain-slider").value = latest.pain_score;
+        updateVasBadge(latest.pain_score);
       }
-      if (data.today_log.patient_note) {
-        document.getElementById("patient-note-input").value = data.today_log.patient_note;
+      if (latest.patient_note) {
+        document.getElementById("patient-note-input").value = latest.patient_note;
       }
     } else {
+      // New day OR >= 4 hours since Round #1 (max 2 rounds/day): start Round #2!
+      currentSessionNo = Math.min(2, todayLogs.length + 1);
       updateVasBadge(document.getElementById("pain-slider")?.value || 3);
+      document.getElementById("patient-note-input").value = "";
     }
+
+    renderSessionBannerNote();
 
     document.getElementById("active-patient-name").textContent = data.patient_name || "Patient";
     const waNum = (data.clinic && data.clinic.whatsapp) || "917447862720";
@@ -151,6 +167,12 @@ function renderExercises() {
     const cardCls = `ex-card ${isOpen ? "expanded" : ""} ${isDone ? "is-done" : (isSkip ? "is-skipped" : "")}`;
     const dosage = [ex.sets, ex.reps, ex.hold].filter(Boolean).join(" • ");
     const videoHtml = isOpen ? buildVideoEmbedHtml(ex.video_url) : "";
+    const holdMatch = String(ex.hold || "").match(/(\d+)\s*(s|sec|m|min)/i);
+    let defaultHoldSecs = 10;
+    if (holdMatch) {
+      const val = parseInt(holdMatch[1], 10);
+      defaultHoldSecs = holdMatch[2].toLowerCase().startsWith("m") ? Math.min(180, val * 60) : Math.min(180, Math.max(3, val));
+    }
 
     return `
       <div class="${cardCls}" data-idx="${idx}">
@@ -165,6 +187,15 @@ function renderExercises() {
           <div class="ex-body">
             ${videoHtml}
             ${ex.notes ? `<div class="ex-notes">${escapeHtml(ex.notes)}</div>` : ""}
+            <div class="hold-timer-box">
+              <div class="hold-presets">
+                <span style="font-size:12px; font-weight:700; color:#5D2B7E;">⏱ Hold:</span>
+                <button type="button" class="hold-chip" onclick="startHoldCountdown(${idx}, 5)">5s</button>
+                <button type="button" class="hold-chip" onclick="startHoldCountdown(${idx}, 10)">10s</button>
+                <button type="button" class="hold-chip" onclick="startHoldCountdown(${idx}, 30)">30s</button>
+              </div>
+              <button type="button" class="hold-start-btn" id="hold-btn-${idx}" onclick="startHoldCountdown(${idx}, ${defaultHoldSecs})">▶ Start ${defaultHoldSecs}s</button>
+            </div>
             <div class="ex-actions">
               <button type="button" class="btn btn-done" onclick="markExercise(${idx}, 'done')">✓ Mark Done</button>
               <button type="button" class="btn btn-skip" onclick="markExercise(${idx}, 'skip')">⏭ Skip</button>
@@ -194,6 +225,7 @@ window.markExercise = (idx, action) => {
   const nextPending = exercises.findIndex((e, i) => i > idx && !completedSet.has(e.name) && !skippedSet.has(e.name));
   expandedIdx = nextPending >= 0 ? nextPending : -1;
   renderExercises();
+  renderSessionBannerNote();
   saveDailyLog(true);
 };
 
@@ -217,6 +249,7 @@ async function saveDailyLog(silent = false) {
         token,
         pin_last4: verifiedPin,
         log_date: getTodayLocal(),
+        session_no: currentSessionNo,
         completed: Array.from(completedSet),
         skipped: Array.from(skippedSet),
         pain_score: painVal,
@@ -225,8 +258,10 @@ async function saveDailyLog(silent = false) {
     });
     const res = await resp.json();
     if (res.success && !silent) {
+      todaySessionsCount = Math.max(todaySessionsCount, currentSessionNo);
+      renderSessionBannerNote();
       const nowTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      msgEl.textContent = `✓ Saved at ${nowTime} — Dr. Disha can view your update!`;
+      msgEl.textContent = `✓ Round #${currentSessionNo} saved at ${nowTime} — Dr. Disha can view your update!`;
       msgEl.classList.remove("hidden");
     }
   } catch (_) {
@@ -241,6 +276,83 @@ async function saveDailyLog(silent = false) {
       btn.textContent = "✓ Save Today's Progress";
     }
   }
+}
+
+function renderSessionBannerNote() {
+  let noteEl = document.getElementById("session-round-note");
+  if (!noteEl) {
+    const progWrap = document.querySelector(".patient-banner .progress-wrap");
+    if (!progWrap) return;
+    noteEl = document.createElement("div");
+    noteEl.id = "session-round-note";
+    noteEl.style.cssText = "margin-top:8px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; font-size:11.5px; color:#475569;";
+    progWrap.after(noteEl);
+  }
+  const doneEarlier = currentSessionNo > 1 ? `✓ Round #1 saved earlier • Session #2 of 2 Today` : `Session #1 of 2 Today`;
+  const showNewRoundBtn = currentSessionNo < 2 && todaySessionsCount < 2 && (completedSet.size + skippedSet.size) > 0;
+  noteEl.innerHTML = `
+    <span style="font-weight:600; color:#5D2B7E;">${doneEarlier}</span>
+    ${showNewRoundBtn ? `<button type="button" onclick="startAnotherRoundToday()" style="border:1px solid #8B5CF6; background:#F3E8FF; color:#5D2B7E; font-weight:700; font-size:11px; padding:3px 9px; border-radius:999px; cursor:pointer;">🔄 Start Round #2</button>` : ""}
+  `;
+}
+
+window.startAnotherRoundToday = () => {
+  if (currentSessionNo >= 2 || todaySessionsCount >= 2) return;
+  currentSessionNo = 2;
+  completedSet = new Set();
+  skippedSet = new Set();
+  expandedIdx = 0;
+  document.getElementById("patient-note-input").value = "";
+  document.getElementById("save-status-msg")?.classList.add("hidden");
+  renderExercises();
+  renderSessionBannerNote();
+};
+
+let holdTimerInterval = null;
+window.startHoldCountdown = (idx, secs) => {
+  clearInterval(holdTimerInterval);
+  let rem = Number(secs) || 10;
+  const btn = document.getElementById(`hold-btn-${idx}`);
+  if (!btn) return;
+  btn.textContent = `⏱ ${rem}s...`;
+  btn.style.background = "#059669";
+  holdTimerInterval = setInterval(() => {
+    rem -= 1;
+    const curBtn = document.getElementById(`hold-btn-${idx}`);
+    if (!curBtn) { clearInterval(holdTimerInterval); return; }
+    if (rem <= 0) {
+      clearInterval(holdTimerInterval);
+      curBtn.textContent = "✓ Hold Complete!";
+      curBtn.style.background = "#16A34A";
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        osc.frequency.value = 880;
+        osc.connect(ctx.destination);
+        osc.start();
+        setTimeout(() => { osc.stop(); ctx.close(); }, 180);
+      } catch (_) {}
+      setTimeout(() => {
+        const b = document.getElementById(`hold-btn-${idx}`);
+        if (b) { b.textContent = `▶ Start ${secs}s`; b.style.background = "#5D2B7E"; }
+      }, 1600);
+    } else {
+      curBtn.textContent = `⏱ ${rem}s...`;
+    }
+  }, 1000);
+};
+
+const largeTextBtn = document.getElementById("btn-toggle-large-text");
+if (largeTextBtn) {
+  if (localStorage.getItem("sukham_large_text") === "1") {
+    document.body.classList.add("large-text");
+    largeTextBtn.classList.add("active");
+  }
+  largeTextBtn.addEventListener("click", () => {
+    const on = document.body.classList.toggle("large-text");
+    largeTextBtn.classList.toggle("active", on);
+    localStorage.setItem("sukham_large_text", on ? "1" : "0");
+  });
 }
 
 function escapeHtml(s) {
