@@ -9,12 +9,51 @@ let verifiedPin = localStorage.getItem(storageKey) || "";
 let exercises = [];
 let completedSet = new Set();
 let skippedSet = new Set();
+const FOUR_HOURS_MS = 4 * 60 * 60 * 1000;
 let activeStage = "overview"; // 'overview' | 'exercise' | 'all-exercises' | 'checkin' | 'complete'
 let currentStep = 0;
 let isSavingLog = false;
 let vasInteracted = false;
+let isSessionLocked = false;
 let currentSessionNo = 1;
 let todaySessionsCount = 0;
+let round1CreatedAt = null;
+let round2CreatedAt = null;
+let lockedPainScore = null;
+
+function getDraftKey(sessNo = currentSessionNo) {
+  return `sukham_draft_${token}_${getTodayLocal()}_s${sessNo}`;
+}
+function saveDraftToLocal() {
+  try {
+    localStorage.setItem(getDraftKey(), JSON.stringify({
+      completed: Array.from(completedSet),
+      skipped: Array.from(skippedSet)
+    }));
+  } catch (_) {}
+}
+function loadDraftFromLocal() {
+  try {
+    const raw = localStorage.getItem(getDraftKey());
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    if (Array.isArray(d.completed)) d.completed.forEach(x => completedSet.add(x));
+    if (Array.isArray(d.skipped)) d.skipped.forEach(x => skippedSet.add(x));
+  } catch (_) {}
+}
+function clearDraftFromLocal(sessNo = currentSessionNo) {
+  try { localStorage.removeItem(getDraftKey(sessNo)); } catch (_) {}
+}
+function canStartRound2Now() {
+  if (todaySessionsCount !== 1 || !round1CreatedAt) return false;
+  const t = Date.parse(round1CreatedAt);
+  return !Number.isNaN(t) && (Date.now() - t >= FOUR_HOURS_MS);
+}
+function formatUnlockTime(isoStr) {
+  const t = Date.parse(isoStr || "");
+  if (Number.isNaN(t)) return "4 hours";
+  return new Date(t + FOUR_HOURS_MS).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
 
 function showView(id) {
   ["view-loading", "view-pin", "view-error", "view-ended", "view-active"].forEach(v => {
@@ -107,30 +146,35 @@ async function verifyAndLoad(pin) {
     const todayLogs = Array.isArray(data.today_logs) ? data.today_logs : (data.today_log ? [data.today_log] : []);
     todaySessionsCount = todayLogs.length;
 
-    const latest = todayLogs[0] || null;
-    const fourHoursMs = 4 * 60 * 60 * 1000;
-    const latestAgeMs = latest && latest.created_at ? (Date.now() - Date.parse(latest.created_at)) : 0;
+    const todayStr = getTodayLocal();
+    const r1 = todayLogs.find(l => l.log_date === todayStr) || todayLogs[todayLogs.length - 1] || null;
+    const r2 = todayLogs.find(l => String(l.log_date || "").includes("#2")) || (todayLogs.length >= 2 ? todayLogs[0] : null);
+    round1CreatedAt = r1?.created_at || null;
+    round2CreatedAt = r2?.created_at || null;
 
-    if (latest && (latestAgeMs < fourHoursMs || todayLogs.length >= 2)) {
-      currentSessionNo = Math.min(2, todayLogs.length);
+    if (todayLogs.length >= 2) {
+      currentSessionNo = 2;
+      isSessionLocked = true;
+      const latest = r2 || todayLogs[0];
       try { JSON.parse(latest.completed_json || "[]").forEach(x => completedSet.add(x)); } catch (_) {}
       try { JSON.parse(latest.skipped_json || "[]").forEach(x => skippedSet.add(x)); } catch (_) {}
-      if (latest.pain_score !== null && latest.pain_score !== undefined) {
-        vasInteracted = true;
-        document.getElementById("pain-slider").value = latest.pain_score;
-        updateVasBadge(latest.pain_score, true);
-      } else {
-        vasInteracted = false;
-        updateVasBadge(3, false);
-      }
-      if (latest.patient_note) {
-        document.getElementById("patient-note-input").value = latest.patient_note;
-      }
+      lockedPainScore = latest.pain_score ?? null;
+      vasInteracted = false;
+    } else if (todayLogs.length === 1 && !canStartRound2Now()) {
+      currentSessionNo = 1;
+      isSessionLocked = true;
+      try { JSON.parse(r1.completed_json || "[]").forEach(x => completedSet.add(x)); } catch (_) {}
+      try { JSON.parse(r1.skipped_json || "[]").forEach(x => skippedSet.add(x)); } catch (_) {}
+      lockedPainScore = r1.pain_score ?? null;
+      vasInteracted = false;
     } else {
-      currentSessionNo = Math.min(2, todayLogs.length + 1);
+      currentSessionNo = todayLogs.length === 1 ? 2 : 1;
+      isSessionLocked = false;
+      lockedPainScore = null;
       vasInteracted = false;
       updateVasBadge(3, false);
       document.getElementById("patient-note-input").value = "";
+      loadDraftFromLocal();
     }
 
     document.getElementById("active-patient-name").textContent = data.patient_name || "Patient";
@@ -250,12 +294,42 @@ function renderOverviewAndStage() {
           ${ex.notes ? `<div class="ex-notes">${escapeHtml(ex.notes)}</div>` : ""}
           <div class="ex-actions">
             <button type="button" class="btn btn-prev" onclick="openExerciseStep(${currentStep - 1})" ${currentStep === 0 ? "disabled" : ""}>← Prev</button>
-            <button type="button" class="btn btn-done" onclick="markExercise(${currentStep}, 'done')">✓ Done</button>
-            <button type="button" class="btn btn-skip" onclick="markExercise(${currentStep}, 'skip')">⏭ Skip</button>
+            ${isSessionLocked
+              ? `<button type="button" class="btn btn-done" onclick="openExerciseStep(${currentStep + 1})">${currentStep + 1 < total ? "Next Exercise →" : "View Today's Status →"}</button>`
+              : `<button type="button" class="btn btn-done" onclick="markExercise(${currentStep}, 'done')">✓ Done</button>
+                 <button type="button" class="btn btn-skip" onclick="markExercise(${currentStep}, 'skip')">⏭ Skip</button>`
+            }
           </div>
         </div>
       </div>
     `;
+  }
+
+  // Check-In vs Already Submitted Lock View
+  const painBox = document.getElementById("pain-card-box");
+  const lockedBox = document.getElementById("checkin-locked-box");
+  if (painBox && lockedBox) {
+    if (isSessionLocked) {
+      painBox.classList.add("hidden");
+      lockedBox.classList.remove("hidden");
+      const titleEl = document.getElementById("locked-title");
+      const descEl = document.getElementById("locked-desc");
+      const pillEl = document.getElementById("locked-stats-pill");
+      if (todaySessionsCount >= 2) {
+        if (titleEl) titleEl.textContent = "All Done for Today (2 of 2 Submitted)";
+        if (descEl) descEl.textContent = "You have already submitted both daily updates allowed today. You can still watch your exercise videos anytime — see you tomorrow!";
+      } else {
+        if (titleEl) titleEl.textContent = "Round #1 Update Already Submitted";
+        if (descEl) descEl.textContent = `Your Round #1 update is saved. Round #2 unlocks 4 hours after Round #1 (at ${formatUnlockTime(round1CreatedAt)}).`;
+      }
+      if (pillEl) {
+        const painTxt = lockedPainScore !== null && lockedPainScore !== undefined ? ` • Pain: ${lockedPainScore}/10` : "";
+        pillEl.textContent = `${doneCount}/${total} Exercises Done${painTxt}`;
+      }
+    } else {
+      painBox.classList.remove("hidden");
+      lockedBox.classList.add("hidden");
+    }
   }
 }
 
@@ -294,6 +368,10 @@ window.openExerciseStep = (idx) => {
 };
 
 window.markExercise = (idx, action) => {
+  if (isSessionLocked) {
+    openExerciseStep(idx + 1);
+    return;
+  }
   const ex = exercises[idx];
   if (!ex) return;
   if (action === "done") {
@@ -303,8 +381,8 @@ window.markExercise = (idx, action) => {
     skippedSet.add(ex.name);
     completedSet.delete(ex.name);
   }
+  saveDraftToLocal();
   renderSessionBannerNote();
-  saveDailyLog(true);
   if (idx + 1 < exercises.length) {
     openExerciseStep(idx + 1);
   } else {
@@ -313,15 +391,15 @@ window.markExercise = (idx, action) => {
   }
 };
 
-async function saveDailyLog(silent = false) {
-  if (isSavingLog) return;
+async function saveDailyLog() {
+  if (isSavingLog || isSessionLocked) return;
   const btn = document.getElementById("btn-save-today-log");
   const msgEl = document.getElementById("save-status-msg");
   const painCard = document.getElementById("pain-card-box");
   const painVal = vasInteracted ? Number(document.getElementById("pain-slider").value) : null;
   const noteVal = document.getElementById("patient-note-input").value.trim();
 
-  if (!silent && !vasInteracted) {
+  if (!vasInteracted || painVal === null) {
     if (msgEl) {
       msgEl.textContent = "👆 Please slide or tap your pain score (0–10) above before saving.";
       msgEl.style.color = "#DC2626";
@@ -336,7 +414,7 @@ async function saveDailyLog(silent = false) {
   }
 
   isSavingLog = true;
-  if (btn && !silent) {
+  if (btn) {
     btn.disabled = true;
     btn.textContent = "Saving...";
   }
@@ -356,25 +434,46 @@ async function saveDailyLog(silent = false) {
       })
     });
     const res = await resp.json();
-    if (res.success && !silent) {
+    if (res.success) {
+      const nowIso = new Date().toISOString();
+      if (currentSessionNo === 1) round1CreatedAt = nowIso;
+      else round2CreatedAt = nowIso;
+      clearDraftFromLocal(currentSessionNo);
+      isSessionLocked = true;
+      lockedPainScore = painVal;
       todaySessionsCount = Math.max(todaySessionsCount, currentSessionNo);
       renderSessionBannerNote();
+      renderOverviewAndStage();
+
       const nowTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       const doneCount = exercises.filter(e => completedSet.has(e.name)).length;
       const painBadgeText = document.getElementById("pain-val-badge")?.textContent || `${painVal}/10`;
       const titleEl = document.getElementById("complete-title");
       const sumEl = document.getElementById("complete-summary-text");
       const pillEl = document.getElementById("complete-stats-pill");
+      const cdEl = document.getElementById("complete-cooldown-note");
       const r2Btn = document.getElementById("btn-complete-round2");
+
       if (titleEl) titleEl.textContent = currentSessionNo > 1 ? "Done with Round #2 Today!" : "Done with Today's Exercises!";
       if (sumEl) sumEl.textContent = `Great job! Your Round #${currentSessionNo} progress was synced with Dr. Disha at ${nowTime}.`;
       if (pillEl) pillEl.textContent = `${doneCount}/${exercises.length} Exercises Done • Pain: ${painBadgeText}`;
-      if (r2Btn) r2Btn.classList.toggle("hidden", !(currentSessionNo < 2 && todaySessionsCount < 2));
+      if (cdEl) {
+        cdEl.textContent = currentSessionNo === 1
+          ? `⏳ Round #2 unlocks after 4 hours (at ${formatUnlockTime(round1CreatedAt)}).`
+          : `✓ Both daily updates (2 of 2) completed for today! See you tomorrow.`;
+      }
+      if (r2Btn) r2Btn.classList.toggle("hidden", !canStartRound2Now());
       if (msgEl) msgEl.classList.add("hidden");
       showStage("complete");
+    } else {
+      if (msgEl) {
+        msgEl.style.color = "#DC2626";
+        msgEl.textContent = res.error || "Unable to save right now.";
+        msgEl.classList.remove("hidden");
+      }
     }
   } catch (_) {
-    if (!silent && msgEl) {
+    if (msgEl) {
       msgEl.style.color = "#DC2626";
       msgEl.textContent = "Could not save right now. Check internet.";
       msgEl.classList.remove("hidden");
@@ -398,17 +497,26 @@ function renderSessionBannerNote() {
     noteEl.style.cssText = "margin-top:8px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; font-size:11.5px; color:#475569;";
     progWrap.after(noteEl);
   }
-  const doneEarlier = currentSessionNo > 1 ? `✓ Round #1 saved earlier • Session #2 of 2 Today` : `Session #1 of 2 Today`;
-  const showNewRoundBtn = currentSessionNo < 2 && todaySessionsCount < 2 && (completedSet.size + skippedSet.size) > 0;
+  let statusText = "Session #1 of 2 Today";
+  if (todaySessionsCount >= 2) {
+    statusText = "✓ 2 of 2 Sessions Submitted Today";
+  } else if (todaySessionsCount === 1 && !canStartRound2Now()) {
+    statusText = `✓ Round #1 Submitted • Round #2 unlocks at ${formatUnlockTime(round1CreatedAt)}`;
+  } else if (todaySessionsCount === 1 && canStartRound2Now()) {
+    statusText = currentSessionNo === 2 ? "✓ Round #1 Done • Session #2 of 2 Today" : "✓ Round #1 Done • Round #2 Ready!";
+  }
+  const showNewRoundBtn = canStartRound2Now() && currentSessionNo < 2;
   noteEl.innerHTML = `
-    <span style="font-weight:600; color:#5D2B7E;">${doneEarlier}</span>
+    <span style="font-weight:600; color:#5D2B7E;">${statusText}</span>
     ${showNewRoundBtn ? `<button type="button" onclick="startAnotherRoundToday()" style="border:1px solid #8B5CF6; background:#F3E8FF; color:#5D2B7E; font-weight:700; font-size:11px; padding:3px 9px; border-radius:999px; cursor:pointer;">🔄 Start Round #2</button>` : ""}
   `;
 }
 
 window.startAnotherRoundToday = () => {
-  if (currentSessionNo >= 2 || todaySessionsCount >= 2) return;
+  if (!canStartRound2Now()) return;
   currentSessionNo = 2;
+  isSessionLocked = false;
+  lockedPainScore = null;
   completedSet = new Set();
   skippedSet = new Set();
   currentStep = 0;

@@ -133,6 +133,14 @@
           <span id="checkin-done-pill" class="pct-pill">Done</span>
         </div>
 
+        <div id="checkin-locked-box" class="card center-card complete-hero-card hidden slide-animate">
+          <div class="complete-check-circle" style="width:48px;height:48px;font-size:22px;">✓</div>
+          <h3 id="locked-title" style="color:#14532D; font-size:17px;">Today's Update Already Submitted</h3>
+          <p id="locked-desc" class="muted"></p>
+          <div id="locked-stats-pill" class="pill-badge"></div>
+          <button type="button" class="btn btn-primary btn-full" onclick="openOverview()" style="margin-top:4px;">← Back to Home</button>
+        </div>
+
         <div id="pain-card-box" class="card pain-card slide-animate">
           <div class="pain-header-row">
             <h3>📊 Today's Check-In</h3>
@@ -165,6 +173,7 @@
           <h2 id="complete-title" class="complete-title">Done with Today's Exercises!</h2>
           <p id="complete-summary-text" class="muted"></p>
           <div id="complete-stats-pill" class="pill-badge"></div>
+          <p id="complete-cooldown-note" class="muted" style="font-weight:600; color:#5D2B7E;"></p>
           <div class="btn-stack" style="margin-top:6px;">
             <button type="button" id="btn-complete-round2" class="btn btn-outline btn-full hidden" onclick="startAnotherRoundToday()">🔄 Start Round #2 Today</button>
             <button type="button" class="btn btn-primary btn-full" onclick="openOverview()">← Back to Home</button>
