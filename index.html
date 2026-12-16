@@ -74,7 +74,7 @@
 
     <!-- Active Guided 3-Stage Flow -->
     <section id="view-active" class="hidden">
-      <!-- STAGE 1: START / OVERVIEW PAGE -->
+      <!-- STAGE 1: CLEAN START SCREEN (Zero clutter, matches Screenshot 1) -->
       <div id="stage-overview" class="stage-panel">
         <div class="card patient-banner">
           <div class="patient-banner-top">
@@ -94,19 +94,19 @@
           <strong>⚠️ Safety First:</strong> Stop immediately if you feel sharp pain, dizziness, tingling, or numbness, and contact Sukham Physio.
         </div>
 
-        <button type="button" id="btn-start-guided" class="btn btn-primary btn-full btn-start-hero">▶ Start Today's Exercises</button>
+        <button type="button" id="btn-start-guided" class="btn btn-primary btn-full btn-start-hero">▶ Start Exercises</button>
 
-        <div class="overview-list-header">
-          <span>📋 Your Prescribed Exercises</span>
-          <button type="button" id="btn-goto-checkin-from-overview" class="view-mode-link" style="padding:0;">Go to Check-In →</button>
+        <div class="start-secondary-links">
+          <button type="button" class="view-mode-link" onclick="openAllExercises()">📋 View All Exercises</button>
+          <span class="link-sep">•</span>
+          <button type="button" id="btn-goto-checkin-from-overview" class="view-mode-link">📊 Today's Check-In</button>
         </div>
-        <div id="overview-exercise-list" class="exercise-list"></div>
       </div>
 
       <!-- STAGE 2: FOCUS SINGLE-EXERCISE PAGE (Zero Scroll Clutter) -->
       <div id="stage-exercise" class="stage-panel hidden">
         <div class="focus-mini-bar">
-          <button type="button" class="mini-back-btn" onclick="openOverview()">← All Exercises</button>
+          <button type="button" class="mini-back-btn" onclick="openOverview()">← Home</button>
           <span id="focus-step-label" class="focus-step-label">Exercise 1 of 5</span>
           <span id="focus-pct-pill" class="pct-pill">0%</span>
         </div>
@@ -115,14 +115,24 @@
         <div id="exercise-stage" class="exercise-stage"></div>
 
         <div class="focus-footer-note">
-          <button type="button" class="view-mode-link" onclick="openOverview()">📋 Click here to view all exercises</button>
+          <button type="button" class="view-mode-link" onclick="openAllExercises()">📋 Click here to view all exercises</button>
         </div>
       </div>
 
-      <!-- STAGE 3: FINAL CHECK-IN & LIVE VIDEO CONSULT PAGE -->
+      <!-- STAGE 3: ALL EXERCISES LIST (On-demand only) -->
+      <div id="stage-all-exercises" class="stage-panel hidden">
+        <div class="focus-mini-bar">
+          <button type="button" class="mini-back-btn" onclick="openOverview()">← Home</button>
+          <span id="all-ex-count-label" class="focus-step-label">All Exercises</span>
+          <button type="button" class="mini-back-btn" onclick="openCheckinStage()">Check-In →</button>
+        </div>
+        <div id="overview-exercise-list" class="exercise-list"></div>
+      </div>
+
+      <!-- STAGE 4: FINAL CHECK-IN & LIVE VIDEO CONSULT PAGE -->
       <div id="stage-checkin" class="stage-panel hidden">
         <div class="focus-mini-bar">
-          <button type="button" class="mini-back-btn" onclick="openOverview()">← All Exercises</button>
+          <button type="button" class="mini-back-btn" onclick="openLastExercise()">← Prev Exercise</button>
           <span class="focus-step-label">Today's Check-In</span>
           <span id="checkin-done-pill" class="pct-pill">Done</span>
         </div>
@@ -150,7 +160,7 @@
         </div>
 
         <div class="focus-footer-note">
-          <button type="button" class="view-mode-link" onclick="openOverview()">📋 Click here to view all exercises</button>
+          <button type="button" class="view-mode-link" onclick="openAllExercises()">📋 Click here to view all exercises</button>
         </div>
       </div>
     </section>

@@ -23,7 +23,7 @@ function showView(id) {
 
 function showStage(stage) {
   activeStage = stage;
-  ["stage-overview", "stage-exercise", "stage-checkin"].forEach(s => {
+  ["stage-overview", "stage-exercise", "stage-all-exercises", "stage-checkin"].forEach(s => {
     document.getElementById(s)?.classList.toggle("hidden", s !== `stage-${stage}`);
   });
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -171,14 +171,16 @@ function renderOverviewAndStage() {
     } else {
       startBtn.classList.remove("hidden");
       if (doneCount === 0 && skippedSet.size === 0) {
-        startBtn.textContent = `▶ Start Today's Exercises (${total})`;
+        startBtn.textContent = `▶ Start Exercises (${total})`;
       } else if (nextPending >= 0) {
-        startBtn.textContent = `▶ Continue Exercise #${nextPending + 1}`;
+        startBtn.textContent = `▶ Continue Exercises (${nextPending + 1}/${total})`;
       } else {
-        startBtn.textContent = `✓ Review Exercises or Update Check-In`;
+        startBtn.textContent = `▶ Start Exercises`;
       }
     }
   }
+  const allExCountEl = document.getElementById("all-ex-count-label");
+  if (allExCountEl) allExCountEl.textContent = `All Exercises (${total})`;
 
   // Overview List Cards
   const ovList = document.getElementById("overview-exercise-list");
@@ -248,10 +250,10 @@ function renderOverviewAndStage() {
             <button type="button" class="hold-start-btn" id="hold-btn-${currentStep}" onclick="startHoldCountdown(${currentStep}, ${defaultHoldSecs})">▶ Start ${defaultHoldSecs}s</button>
           </div>
           <div class="ex-actions">
-            <button type="button" class="btn btn-done" onclick="markExercise(${currentStep}, 'done')">✓ Mark Done</button>
+            <button type="button" class="btn btn-prev" onclick="openExerciseStep(${currentStep - 1})" ${currentStep === 0 ? "disabled" : ""}>← Prev</button>
+            <button type="button" class="btn btn-done" onclick="markExercise(${currentStep}, 'done')">✓ Done</button>
             <button type="button" class="btn btn-skip" onclick="markExercise(${currentStep}, 'skip')">⏭ Skip</button>
           </div>
-          ${currentStep > 0 ? `<div class="deck-nav-row"><button type="button" class="deck-prev-btn" onclick="openExerciseStep(${currentStep - 1})">← Previous Exercise</button></div>` : ""}
         </div>
       </div>
     `;
@@ -262,6 +264,26 @@ window.openOverview = () => {
   clearInterval(holdTimerInterval);
   renderOverviewAndStage();
   showStage("overview");
+};
+
+window.openAllExercises = () => {
+  clearInterval(holdTimerInterval);
+  renderOverviewAndStage();
+  showStage("all-exercises");
+};
+
+window.openCheckinStage = () => {
+  clearInterval(holdTimerInterval);
+  renderOverviewAndStage();
+  showStage("checkin");
+};
+
+window.openLastExercise = () => {
+  if (exercises.length > 0) {
+    openExerciseStep(exercises.length - 1);
+  } else {
+    openOverview();
+  }
 };
 
 window.openExerciseStep = (idx) => {
@@ -428,6 +450,8 @@ document.getElementById("btn-start-guided")?.addEventListener("click", () => {
   const nextPending = exercises.findIndex(e => !completedSet.has(e.name) && !skippedSet.has(e.name));
   if (nextPending >= 0) {
     openExerciseStep(nextPending);
+  } else if (exercises.length > 0) {
+    openExerciseStep(0);
   } else {
     showStage("checkin");
   }
