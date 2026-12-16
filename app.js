@@ -9,7 +9,8 @@ let verifiedPin = localStorage.getItem(storageKey) || "";
 let exercises = [];
 let completedSet = new Set();
 let skippedSet = new Set();
-let expandedIdx = 0;
+let currentStep = 0; // 0..exercises.length-1 = exercise, exercises.length = Check-In slide
+let viewMode = "deck"; // 'deck' | 'list'
 let isSavingLog = false;
 let currentSessionNo = 1;
 let todaySessionsCount = 0;
@@ -94,7 +95,6 @@ async function verifyAndLoad(pin) {
     const latestAgeMs = latest && latest.created_at ? (Date.now() - Date.parse(latest.created_at)) : 0;
 
     if (latest && (latestAgeMs < fourHoursMs || todayLogs.length >= 2)) {
-      // Same session (<4h) OR already hit max 2 rounds today: restore latest round
       currentSessionNo = Math.min(2, todayLogs.length);
       try { JSON.parse(latest.completed_json || "[]").forEach(x => completedSet.add(x)); } catch (_) {}
       try { JSON.parse(latest.skipped_json || "[]").forEach(x => skippedSet.add(x)); } catch (_) {}
@@ -106,22 +106,20 @@ async function verifyAndLoad(pin) {
         document.getElementById("patient-note-input").value = latest.patient_note;
       }
     } else {
-      // New day OR >= 4 hours since Round #1 (max 2 rounds/day): start Round #2!
       currentSessionNo = Math.min(2, todayLogs.length + 1);
       updateVasBadge(document.getElementById("pain-slider")?.value || 3);
       document.getElementById("patient-note-input").value = "";
     }
-
-    renderSessionBannerNote();
 
     document.getElementById("active-patient-name").textContent = data.patient_name || "Patient";
     const waNum = (data.clinic && data.clinic.whatsapp) || "917447862720";
     const msg = encodeURIComponent(`Hello Dr. Disha 👋, I am ${data.patient_name}. I would like to schedule a Live WhatsApp Video Assessment & Exercise Session from home. Please let me know available slots! 📹`);
     document.getElementById("btn-book-video-call").href = `https://wa.me/${waNum}?text=${msg}`;
 
-    expandedIdx = exercises.findIndex(e => !completedSet.has(e.name) && !skippedSet.has(e.name));
-    if (expandedIdx < 0) expandedIdx = 0;
+    const nextPending = exercises.findIndex(e => !completedSet.has(e.name) && !skippedSet.has(e.name));
+    currentStep = nextPending >= 0 ? nextPending : exercises.length;
 
+    renderSessionBannerNote();
     renderExercises();
     showView("view-active");
   } catch (err) {
@@ -144,8 +142,60 @@ function renderEndedScreen(data) {
   showView("view-ended");
 }
 
+function renderExerciseCardHtml(ex, idx, expanded, showPrevNav) {
+  const isDone = completedSet.has(ex.name);
+  const isSkip = skippedSet.has(ex.name);
+  const badgeCls = isDone ? "done" : (isSkip ? "skipped" : "pending");
+  const badgeTxt = isDone ? "✓ Done" : (isSkip ? "⏭ Skipped" : `Exercise ${idx + 1} of ${exercises.length}`);
+  const cardCls = `ex-card ${expanded ? "expanded slide-animate" : ""} ${isDone ? "is-done" : (isSkip ? "is-skipped" : "")}`;
+  const dosage = [ex.sets, ex.reps, ex.hold].filter(Boolean).join(" • ");
+  const videoHtml = expanded ? buildVideoEmbedHtml(ex.video_url) : "";
+  const holdMatch = String(ex.hold || "").match(/(\d+)\s*(s|sec|m|min)/i);
+  let defaultHoldSecs = 10;
+  if (holdMatch) {
+    const val = parseInt(holdMatch[1], 10);
+    defaultHoldSecs = holdMatch[2].toLowerCase().startsWith("m") ? Math.min(180, val * 60) : Math.min(180, Math.max(3, val));
+  }
+
+  return `
+    <div class="${cardCls}" data-idx="${idx}">
+      <div class="ex-header" onclick="${viewMode === 'list' ? `jumpToStep(${idx})` : ''}">
+        <div>
+          <div class="ex-title">${idx + 1}. ${escapeHtml(ex.name)}</div>
+          <div class="ex-dosage">${escapeHtml(dosage)}</div>
+        </div>
+        <span class="ex-badge ${badgeCls}">${badgeTxt}</span>
+      </div>
+      ${expanded ? `
+        <div class="ex-body">
+          ${videoHtml}
+          ${ex.notes ? `<div class="ex-notes">${escapeHtml(ex.notes)}</div>` : ""}
+          <div class="hold-timer-box">
+            <div class="hold-presets">
+              <span style="font-size:12px; font-weight:700; color:#5D2B7E;">⏱ Hold:</span>
+              <button type="button" class="hold-chip" onclick="startHoldCountdown(${idx}, 5)">5s</button>
+              <button type="button" class="hold-chip" onclick="startHoldCountdown(${idx}, 10)">10s</button>
+              <button type="button" class="hold-chip" onclick="startHoldCountdown(${idx}, 30)">30s</button>
+            </div>
+            <button type="button" class="hold-start-btn" id="hold-btn-${idx}" onclick="startHoldCountdown(${idx}, ${defaultHoldSecs})">▶ Start ${defaultHoldSecs}s</button>
+          </div>
+          <div class="ex-actions">
+            <button type="button" class="btn btn-done" onclick="markExercise(${idx}, 'done')">✓ Mark Done</button>
+            <button type="button" class="btn btn-skip" onclick="markExercise(${idx}, 'skip')">⏭ Skip</button>
+          </div>
+          ${showPrevNav && idx > 0 ? `<div class="deck-nav-row"><button type="button" class="deck-prev-btn" onclick="jumpToStep(${idx - 1})">← Previous Exercise</button></div>` : ""}
+        </div>
+      ` : ""}
+    </div>
+  `;
+}
+
 function renderExercises() {
-  const listEl = document.getElementById("exercise-list");
+  const stageEl = document.getElementById("exercise-stage");
+  const checkinEl = document.getElementById("checkin-stage");
+  const pillsBar = document.getElementById("step-pills-bar");
+  const modeBtn = document.getElementById("btn-toggle-view-mode");
+
   const total = exercises.length;
   const doneCount = exercises.filter(e => completedSet.has(e.name)).length;
   const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
@@ -153,66 +203,52 @@ function renderExercises() {
   document.getElementById("progress-pct").textContent = `${pct}%`;
   document.getElementById("progress-fill").style.width = `${pct}%`;
 
+  if (modeBtn) {
+    modeBtn.textContent = viewMode === "deck" ? "📋 View All Exercises as List" : "🎯 Switch to Guided Step-by-Step";
+  }
+
+  if (pillsBar) {
+    pillsBar.innerHTML = exercises.map((ex, i) => {
+      const cls = i === currentStep && viewMode === "deck"
+        ? "current"
+        : (completedSet.has(ex.name) ? "done" : (skippedSet.has(ex.name) ? "skipped" : ""));
+      const icon = completedSet.has(ex.name) ? "✓" : (skippedSet.has(ex.name) ? "⏭" : "");
+      return `<button type="button" class="step-pill ${cls}" onclick="jumpToStep(${i})">${i + 1}${icon ? " " + icon : ""}</button>`;
+    }).join("") + `<button type="button" class="step-pill ${currentStep >= total && viewMode === "deck" ? "current" : ""}" onclick="jumpToStep(${total})">📊 Check-In</button>`;
+  }
+
   if (total === 0) {
-    listEl.innerHTML = `<div class="card center-card"><p class="muted">No exercises assigned yet. Please contact the clinic.</p></div>`;
+    stageEl.innerHTML = `<div class="card center-card"><p class="muted">No exercises assigned yet. Please contact the clinic.</p></div>`;
+    checkinEl?.classList.remove("hidden");
     return;
   }
 
-  listEl.innerHTML = exercises.map((ex, idx) => {
-    const isDone = completedSet.has(ex.name);
-    const isSkip = skippedSet.has(ex.name);
-    const isOpen = idx === expandedIdx;
-    const badgeCls = isDone ? "done" : (isSkip ? "skipped" : "pending");
-    const badgeTxt = isDone ? "✓ Done" : (isSkip ? "⏭ Skipped" : `Step ${idx + 1}`);
-    const cardCls = `ex-card ${isOpen ? "expanded" : ""} ${isDone ? "is-done" : (isSkip ? "is-skipped" : "")}`;
-    const dosage = [ex.sets, ex.reps, ex.hold].filter(Boolean).join(" • ");
-    const videoHtml = isOpen ? buildVideoEmbedHtml(ex.video_url) : "";
-    const holdMatch = String(ex.hold || "").match(/(\d+)\s*(s|sec|m|min)/i);
-    let defaultHoldSecs = 10;
-    if (holdMatch) {
-      const val = parseInt(holdMatch[1], 10);
-      defaultHoldSecs = holdMatch[2].toLowerCase().startsWith("m") ? Math.min(180, val * 60) : Math.min(180, Math.max(3, val));
+  if (viewMode === "list") {
+    stageEl.innerHTML = exercises.map((ex, idx) => renderExerciseCardHtml(ex, idx, idx === currentStep, false)).join("");
+    checkinEl?.classList.remove("hidden");
+  } else {
+    if (currentStep < total) {
+      stageEl.innerHTML = renderExerciseCardHtml(exercises[currentStep], currentStep, true, true);
+      stageEl.classList.remove("hidden");
+      checkinEl?.classList.add("hidden");
+    } else {
+      stageEl.innerHTML = "";
+      stageEl.classList.add("hidden");
+      checkinEl?.classList.remove("hidden");
+      checkinEl?.classList.add("slide-animate");
     }
-
-    return `
-      <div class="${cardCls}" data-idx="${idx}">
-        <div class="ex-header" onclick="toggleCard(${idx})">
-          <div>
-            <div class="ex-title">${idx + 1}. ${escapeHtml(ex.name)}</div>
-            <div class="ex-dosage">${escapeHtml(dosage)}</div>
-          </div>
-          <span class="ex-badge ${badgeCls}">${badgeTxt}</span>
-        </div>
-        ${isOpen ? `
-          <div class="ex-body">
-            ${videoHtml}
-            ${ex.notes ? `<div class="ex-notes">${escapeHtml(ex.notes)}</div>` : ""}
-            <div class="hold-timer-box">
-              <div class="hold-presets">
-                <span style="font-size:12px; font-weight:700; color:#5D2B7E;">⏱ Hold:</span>
-                <button type="button" class="hold-chip" onclick="startHoldCountdown(${idx}, 5)">5s</button>
-                <button type="button" class="hold-chip" onclick="startHoldCountdown(${idx}, 10)">10s</button>
-                <button type="button" class="hold-chip" onclick="startHoldCountdown(${idx}, 30)">30s</button>
-              </div>
-              <button type="button" class="hold-start-btn" id="hold-btn-${idx}" onclick="startHoldCountdown(${idx}, ${defaultHoldSecs})">▶ Start ${defaultHoldSecs}s</button>
-            </div>
-            <div class="ex-actions">
-              <button type="button" class="btn btn-done" onclick="markExercise(${idx}, 'done')">✓ Mark Done</button>
-              <button type="button" class="btn btn-skip" onclick="markExercise(${idx}, 'skip')">⏭ Skip</button>
-            </div>
-          </div>
-        ` : ""}
-      </div>
-    `;
-  }).join("");
+  }
 }
 
-window.toggleCard = (idx) => {
-  expandedIdx = expandedIdx === idx ? -1 : idx;
+window.jumpToStep = (idx) => {
+  clearInterval(holdTimerInterval);
+  currentStep = Math.max(0, Math.min(exercises.length, idx));
   renderExercises();
+  window.scrollTo({ top: 0, behavior: "smooth" });
 };
 
 window.markExercise = (idx, action) => {
+  clearInterval(holdTimerInterval);
   const ex = exercises[idx];
   if (!ex) return;
   if (action === "done") {
@@ -222,11 +258,16 @@ window.markExercise = (idx, action) => {
     skippedSet.add(ex.name);
     completedSet.delete(ex.name);
   }
-  const nextPending = exercises.findIndex((e, i) => i > idx && !completedSet.has(e.name) && !skippedSet.has(e.name));
-  expandedIdx = nextPending >= 0 ? nextPending : -1;
+  if (viewMode === "deck") {
+    currentStep = Math.min(exercises.length, idx + 1);
+  } else {
+    const nextPending = exercises.findIndex((e, i) => i > idx && !completedSet.has(e.name) && !skippedSet.has(e.name));
+    currentStep = nextPending >= 0 ? nextPending : exercises.length;
+  }
   renderExercises();
   renderSessionBannerNote();
   saveDailyLog(true);
+  window.scrollTo({ top: 0, behavior: "smooth" });
 };
 
 async function saveDailyLog(silent = false) {
@@ -301,11 +342,12 @@ window.startAnotherRoundToday = () => {
   currentSessionNo = 2;
   completedSet = new Set();
   skippedSet = new Set();
-  expandedIdx = 0;
+  currentStep = 0;
   document.getElementById("patient-note-input").value = "";
   document.getElementById("save-status-msg")?.classList.add("hidden");
   renderExercises();
   renderSessionBannerNote();
+  window.scrollTo({ top: 0, behavior: "smooth" });
 };
 
 let holdTimerInterval = null;
@@ -354,6 +396,12 @@ if (largeTextBtn) {
     localStorage.setItem("sukham_large_text", on ? "1" : "0");
   });
 }
+
+document.getElementById("btn-toggle-view-mode")?.addEventListener("click", () => {
+  viewMode = viewMode === "deck" ? "list" : "deck";
+  renderExercises();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});
 
 function escapeHtml(s) {
   return String(s || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

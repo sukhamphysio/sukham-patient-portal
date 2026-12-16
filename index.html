@@ -72,7 +72,7 @@
       </div>
     </section>
 
-    <!-- Active Guided Rehab Plan -->
+    <!-- Active Guided Step-by-Step Rehab Deck -->
     <section id="view-active" class="hidden">
       <div class="card patient-banner">
         <div class="patient-banner-top">
@@ -86,37 +86,44 @@
           <div class="progress-label"><span id="progress-text">0 of 0 Done Today</span><span id="progress-pct" class="pct-pill">0%</span></div>
           <div class="progress-track"><div id="progress-fill" class="progress-fill" style="width:0%"></div></div>
         </div>
+        <!-- Clickable Step Pills -->
+        <div id="step-pills-bar" class="step-pills-bar"></div>
       </div>
 
       <div class="safety-banner">
         <strong>⚠️ Safety First:</strong> Stop immediately if you feel sharp pain, dizziness, tingling, or numbness, and contact Sukham Physio.
       </div>
 
-      <!-- Guided Auto-Expanding Exercise List -->
-      <div id="exercise-list" class="exercise-list"></div>
+      <!-- Animated Single-Exercise Stage (or All-List fallback) -->
+      <div id="exercise-stage" class="exercise-stage"></div>
 
-      <!-- Daily Pain & Save Card -->
-      <div class="card pain-card">
-        <div class="pain-header-row">
-          <h3>📊 Today's Check-In</h3>
-          <span id="pain-val-badge" class="vas-pill vas-mild">3 / 10 (Mild)</span>
+      <!-- Final Check-In Slide (Shown on Check-In step or List view) -->
+      <div id="checkin-stage" class="checkin-stage hidden">
+        <div class="card pain-card">
+          <div class="pain-header-row">
+            <h3>📊 Today's Check-In</h3>
+            <span id="pain-val-badge" class="vas-pill vas-mild">3 / 10 (Mild)</span>
+          </div>
+          <label class="pain-label">Visual Pain Score (VAS 0–10):</label>
+          <input type="range" id="pain-slider" min="0" max="10" value="3" class="pain-slider-vas">
+          <div class="pain-scale-labels">
+            <span>0 (None)</span><span>2 (Mild)</span><span>4 (Moderate)</span><span>6 (Severe)</span><span>8 (Intense)</span><span>10 (Worst)</span>
+          </div>
+          <textarea id="patient-note-input" rows="2" placeholder="Write any note for Dr. Disha (e.g. felt stretch on knee bend)..." class="note-box"></textarea>
+          <button id="btn-save-today-log" class="btn btn-primary btn-full">✓ Save Today's Progress</button>
+          <p id="save-status-msg" class="save-msg hidden"></p>
         </div>
-        <label class="pain-label">Visual Pain Score (VAS 0–10):</label>
-        <input type="range" id="pain-slider" min="0" max="10" value="3" class="pain-slider-vas">
-        <div class="pain-scale-labels">
-          <span>0 (None)</span><span>2 (Mild)</span><span>4 (Moderate)</span><span>6 (Severe)</span><span>8 (Intense)</span><span>10 (Worst)</span>
+
+        <div class="card video-consult-card">
+          <div class="video-badge">📹 1-on-1 Live Guidance</div>
+          <h3 style="font-size:15px; margin:6px 0 4px;">Need Live Form Correction from Home?</h3>
+          <p class="video-desc">Book a <strong>Live WhatsApp Video Assessment &amp; Exercise Session (Chargeable)</strong> from the comfort of your home.</p>
+          <a id="btn-book-video-call" href="#" class="btn btn-whatsapp btn-full" style="margin-top:10px;">💬 Schedule WhatsApp Video Session</a>
         </div>
-        <textarea id="patient-note-input" rows="2" placeholder="Write any note for Dr. Disha (e.g. felt stretch on knee bend)..." class="note-box"></textarea>
-        <button id="btn-save-today-log" class="btn btn-primary btn-full">✓ Save Today's Progress</button>
-        <p id="save-status-msg" class="save-msg hidden"></p>
       </div>
 
-      <!-- Chargeable Live Video Assessment Offer -->
-      <div class="card video-consult-card">
-        <div class="video-badge">📹 1-on-1 Live Guidance</div>
-        <h3 style="font-size:15px; color:#065f46; margin:6px 0 4px;">Need Live Form Correction from Home?</h3>
-        <p class="video-desc">Book a <strong>Live WhatsApp Video Assessment &amp; Exercise Session (Chargeable)</strong> from the comfort of your home.</p>
-        <a id="btn-book-video-call" href="#" class="btn btn-whatsapp btn-full" style="margin-top:10px;">💬 Schedule WhatsApp Video Session</a>
+      <div style="text-align:center;">
+        <button type="button" id="btn-toggle-view-mode" class="view-mode-link">📋 View All Exercises as List</button>
       </div>
     </section>
   </main>

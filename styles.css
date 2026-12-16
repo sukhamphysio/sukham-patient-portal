@@ -192,6 +192,68 @@ h1, h2, h3 { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
 .ended-offer-badge { display: inline-block; background: #059669; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 999px; margin-bottom: 6px; }
 .clinic-contact-card { width: 100%; text-align: left; font-size: 12.5px; line-height: 1.6; padding: 12px; background: #F8FAFC; border-radius: 11px; border: 1.5px solid #E2E8F0; color: #1E293B; }
 
+.step-pills-bar {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 11px;
+}
+.step-pill {
+  border: 1.5px solid #CBD5E1;
+  background: #FFFFFF;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  min-height: 34px;
+  transition: 0.15s;
+}
+.step-pill.current { background: #5D2B7E; color: #FFFFFF; border-color: #5D2B7E; box-shadow: 0 2px 8px rgba(93, 43, 126, 0.25); }
+.step-pill.done { background: #DCFCE7; color: #166534; border-color: #86EFAC; }
+.step-pill.skipped { background: #FFEDD5; color: #9A3412; border-color: #FDBA74; }
+
+.exercise-stage, .checkin-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+@keyframes slideInRight {
+  from { opacity: 0; transform: translateX(28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.slide-animate { animation: slideInRight 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+
+.deck-nav-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 6px;
+}
+.deck-prev-btn {
+  border: 1px solid #CBD5E1;
+  background: #FFFFFF;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  min-height: 36px;
+}
+.view-mode-link {
+  border: 0;
+  background: transparent;
+  color: #5D2B7E;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 6px 10px;
+}
+
 .a-plus-btn {
   background: rgba(255,255,255,0.16);
   color: #fff;
