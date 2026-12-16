@@ -1,0 +1,15 @@
+{
+  "name": "Sukham Home Rehab",
+  "short_name": "Sukham Rehab",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FCFBFE",
+  "theme_color": "#5D2B7E",
+  "icons": [
+    {
+      "src": "assets/logo.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg"
+    }
+  ]
+}

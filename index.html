@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Sukham Physiotherapy &amp; Rehab — Home Rehab Portal</title>
+  <meta name="description" content="Guided Home Exercise Program by Sukham Physiotherapy and Rehab, Nashik.">
+  <link rel="manifest" href="manifest.json">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top-bar">
+    <div class="brand-wrap">
+      <img src="assets/logo.jpg" alt="Sukham Logo" class="brand-logo" onerror="this.style.display='none'">
+      <div>
+        <div class="brand-title">Sukham Physiotherapy &amp; Rehab</div>
+        <div class="brand-sub">Dr. Disha Ranade &bull; Guided Home Rehab</div>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-shell">
+    <!-- Loading -->
+    <section id="view-loading" class="card center-card">
+      <div class="spinner"></div>
+      <p>Loading your personalized rehab plan...</p>
+    </section>
+
+    <!-- 1-Time 4-Digit Phone Verification -->
+    <section id="view-pin" class="card center-card hidden">
+      <div class="pill-badge">🔒 Patient Privacy Check</div>
+      <h2>Verify Your Mobile Number</h2>
+      <p class="muted">Enter the <strong>last 4 digits</strong> of your registered mobile number to unlock your home exercises.</p>
+      <input type="tel" id="pin-input" maxlength="4" inputmode="numeric" placeholder="e.g. 2720" class="pin-box">
+      <p id="pin-error" class="error-text hidden"></p>
+      <button id="btn-verify-pin" class="btn btn-primary btn-full">Unlock My Rehab Plan</button>
+    </section>
+
+    <!-- Invalid / Missing Link -->
+    <section id="view-error" class="card center-card hidden">
+      <h2>Link Unavailable</h2>
+      <p id="error-message" class="muted">This rehab link is invalid or has been replaced by a newer link.</p>
+      <a href="https://wa.me/917447862720?text=Hello%20Sukham%20Physio,%20please%20send%20my%20Home%20Rehab%20link." class="btn btn-whatsapp btn-full">💬 Message Sukham Physio</a>
+    </section>
+
+    <!-- Ended Subscription / Care Completed Screen -->
+    <section id="view-ended" class="card center-card hidden">
+      <div class="pill-badge pill-warm">🌿 Thank You for Choosing Sukham</div>
+      <h2 id="ended-greeting">Namaste!</h2>
+      <p class="muted" style="line-height: 1.65;">
+        We hope you are doing well and liked your overall treatment at <strong>Sukham Physiotherapy &amp; Rehab</strong>.
+        Your Home Exercise Program access has ended.
+      </p>
+      <div class="info-box">
+        <strong>Want to continue your Home Exercise Program or get assessed from home?</strong>
+        <p style="margin:6px 0 0 0;">Schedule a <strong>Live WhatsApp Video Session (Chargeable)</strong> with Dr. Disha Ranade or contact our clinic to reactivate your plan:</p>
+      </div>
+      <div class="clinic-contact-card">
+        <div><strong>📞 Phone:</strong> <span id="ended-phone">+91 7447862720</span></div>
+        <div><strong>📍 Address:</strong> <span id="ended-address">Shop no. 238/239, 2nd floor, D-Wing, Thakkar M Square, Gangapur Road, Nashik - 422013</span></div>
+      </div>
+      <div class="btn-stack">
+        <a id="btn-ended-whatsapp" href="#" class="btn btn-whatsapp btn-full">💬 Book Video Session / Continue Plan</a>
+        <a id="btn-ended-call" href="tel:+917447862720" class="btn btn-outline btn-full">📞 Call Clinic</a>
+      </div>
+    </section>
+
+    <!-- Active Guided Rehab Plan -->
+    <section id="view-active" class="hidden">
+      <div class="card patient-banner">
+        <div class="patient-banner-top">
+          <div>
+            <div class="muted-xs">HOME REHAB PLAN FOR</div>
+            <h1 id="active-patient-name">Patient</h1>
+          </div>
+          <span class="status-pill-active">● Active Plan</span>
+        </div>
+        <div class="progress-wrap">
+          <div class="progress-label"><span id="progress-text">0 of 0 Done Today</span><span id="progress-pct">0%</span></div>
+          <div class="progress-track"><div id="progress-fill" class="progress-fill" style="width:0%"></div></div>
+        </div>
+      </div>
+
+      <div class="safety-banner">
+        <strong>⚠️ Safety First:</strong> Stop immediately if you feel sharp pain, dizziness, tingling, or numbness, and contact Sukham Physio.
+      </div>
+
+      <!-- Guided Auto-Expanding Exercise List -->
+      <div id="exercise-list" class="exercise-list"></div>
+
+      <!-- Daily Pain & Save Card -->
+      <div class="card pain-card">
+        <h3>📊 Today's Check-In</h3>
+        <label class="pain-label">How is your pain today? <strong id="pain-val-label">3 / 10</strong></label>
+        <input type="range" id="pain-slider" min="0" max="10" value="3" class="pain-slider">
+        <div class="pain-scale-labels"><span>0 (No Pain)</span><span>5 (Moderate)</span><span>10 (Worst)</span></div>
+        <textarea id="patient-note-input" rows="2" placeholder="Optional note for Dr. Disha (e.g., felt mild stretch on knee bend)..." class="note-box"></textarea>
+        <button id="btn-save-today-log" class="btn btn-primary btn-full">✓ Save Today's Progress</button>
+        <p id="save-status-msg" class="save-msg hidden"></p>
+      </div>
+
+      <!-- Chargeable Live Video Assessment Offer -->
+      <div class="card video-consult-card">
+        <div>
+          <strong>📹 Need Live Form Correction from Home?</strong>
+          <p class="muted-xs" style="margin-top:4px;">Book a <strong>Live WhatsApp Video Assessment &amp; Exercise Session (Chargeable)</strong> without visiting the clinic.</p>
+        </div>
+        <a id="btn-book-video-call" href="#" class="btn btn-whatsapp btn-full" style="margin-top:10px;">💬 Schedule WhatsApp Video Session</a>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
