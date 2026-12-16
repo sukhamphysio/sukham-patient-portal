@@ -10,6 +10,7 @@ let exercises = [];
 let completedSet = new Set();
 let skippedSet = new Set();
 let expandedIdx = 0;
+let isSavingLog = false;
 
 function showView(id) {
   ["view-loading", "view-pin", "view-error", "view-ended", "view-active"].forEach(v => {
@@ -22,15 +23,27 @@ function getTodayLocal() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+function updateVasBadge(val) {
+  const n = Number(val);
+  const badge = document.getElementById("pain-val-badge");
+  if (!badge) return;
+  let txt = `${n} / 10 (No Pain)`;
+  let cls = "vas-none";
+  if (n >= 1 && n <= 3) { txt = `${n} / 10 (Mild)`; cls = "vas-mild"; }
+  else if (n >= 4 && n <= 5) { txt = `${n} / 10 (Moderate)`; cls = "vas-mod"; }
+  else if (n >= 6 && n <= 7) { txt = `${n} / 10 (Severe)`; cls = "vas-sev"; }
+  else if (n >= 8) { txt = `${n} / 10 (Intense)`; cls = "vas-worst"; }
+  badge.textContent = txt;
+  badge.className = `vas-pill ${cls}`;
+}
+
 function buildVideoEmbedHtml(url) {
   const raw = String(url || "").trim();
   if (!raw) return "";
-  // YouTube (watch, youtu.be, shorts, embed)
   const ytMatch = raw.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
   if (ytMatch) {
     return `<iframe class="video-frame" src="https://www.youtube-nocookie.com/embed/${ytMatch[1]}?rel=0" allowfullscreen loading="lazy"></iframe>`;
   }
-  // Bunny.net Stream iframe or generic iframe
   if (raw.includes("mediadelivery.net/embed/") || raw.includes("iframe")) {
     return `<iframe class="video-frame" src="${raw}" allowfullscreen loading="lazy"></iframe>`;
   }
@@ -76,16 +89,18 @@ async function verifyAndLoad(pin) {
       try { JSON.parse(data.today_log.skipped_json || "[]").forEach(x => skippedSet.add(x)); } catch (_) {}
       if (data.today_log.pain_score !== null && data.today_log.pain_score !== undefined) {
         document.getElementById("pain-slider").value = data.today_log.pain_score;
-        document.getElementById("pain-val-label").textContent = `${data.today_log.pain_score} / 10`;
+        updateVasBadge(data.today_log.pain_score);
       }
       if (data.today_log.patient_note) {
         document.getElementById("patient-note-input").value = data.today_log.patient_note;
       }
+    } else {
+      updateVasBadge(document.getElementById("pain-slider")?.value || 3);
     }
 
     document.getElementById("active-patient-name").textContent = data.patient_name || "Patient";
     const waNum = (data.clinic && data.clinic.whatsapp) || "917447862720";
-    const msg = encodeURIComponent(`Namaste Dr. Disha, I am ${data.patient_name}. I would like to schedule a Live WhatsApp Video Assessment session (Chargeable).`);
+    const msg = encodeURIComponent(`Hello Dr. Disha 👋, I am ${data.patient_name}. I would like to schedule a Live WhatsApp Video Assessment & Exercise Session from home. Please let me know available slots! 📹`);
     document.getElementById("btn-book-video-call").href = `https://wa.me/${waNum}?text=${msg}`;
 
     expandedIdx = exercises.findIndex(e => !completedSet.has(e.name) && !skippedSet.has(e.name));
@@ -101,14 +116,14 @@ async function verifyAndLoad(pin) {
 
 function renderEndedScreen(data) {
   const c = data.clinic || {};
-  document.getElementById("ended-greeting").textContent = `Namaste, ${data.patient_name || "Patient"}!`;
+  document.getElementById("ended-greeting").textContent = `Hello, ${data.patient_name || "there"}! 👋`;
   if (c.phone) {
     document.getElementById("ended-phone").textContent = c.phone;
     document.getElementById("btn-ended-call").href = `tel:${c.phone.replace(/\s+/g, "")}`;
   }
   if (c.address) document.getElementById("ended-address").textContent = c.address;
   const waNum = c.whatsapp || "917447862720";
-  const msg = encodeURIComponent(`Namaste Sukham Physio, I am ${data.patient_name}. I would like to continue my Home Exercise Program / schedule a Live WhatsApp Video Session.`);
+  const msg = encodeURIComponent(`Hello Sukham Physio 👋, I am ${data.patient_name}. I would like to continue my Home Exercise Program / schedule a Live WhatsApp Video Session. Please guide me! 🙏`);
   document.getElementById("btn-ended-whatsapp").href = `https://wa.me/${waNum}?text=${msg}`;
   showView("view-ended");
 }
@@ -183,9 +198,17 @@ window.markExercise = (idx, action) => {
 };
 
 async function saveDailyLog(silent = false) {
+  if (isSavingLog) return;
+  const btn = document.getElementById("btn-save-today-log");
   const msgEl = document.getElementById("save-status-msg");
   const painVal = Number(document.getElementById("pain-slider").value);
   const noteVal = document.getElementById("patient-note-input").value.trim();
+
+  isSavingLog = true;
+  if (btn && !silent) {
+    btn.disabled = true;
+    btn.textContent = "Saving...";
+  }
   try {
     const resp = await fetch(`${API_BASE}/api/portal/log`, {
       method: "POST",
@@ -202,13 +225,20 @@ async function saveDailyLog(silent = false) {
     });
     const res = await resp.json();
     if (res.success && !silent) {
-      msgEl.textContent = "✓ Today's progress saved! Dr. Disha can view your update.";
+      const nowTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      msgEl.textContent = `✓ Saved at ${nowTime} — Dr. Disha can view your update!`;
       msgEl.classList.remove("hidden");
     }
   } catch (_) {
     if (!silent) {
       msgEl.textContent = "Could not save right now. Check internet.";
       msgEl.classList.remove("hidden");
+    }
+  } finally {
+    isSavingLog = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "✓ Save Today's Progress";
     }
   }
 }
@@ -229,7 +259,7 @@ document.getElementById("btn-verify-pin")?.addEventListener("click", () => {
 });
 
 document.getElementById("pain-slider")?.addEventListener("input", (e) => {
-  document.getElementById("pain-val-label").textContent = `${e.target.value} / 10`;
+  updateVasBadge(e.target.value);
 });
 
 document.getElementById("btn-save-today-log")?.addEventListener("click", () => saveDailyLog(false));
