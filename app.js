@@ -220,13 +220,11 @@ function renderOverviewAndStage() {
         const badgeCls = isDone ? "done" : (isSkip ? "skipped" : "pending");
         const badgeTxt = isDone ? "✓ Done" : (isSkip ? "⏭ Skipped" : `Tap to Start`);
         const cardCls = `ex-card ${isDone ? "is-done" : (isSkip ? "is-skipped" : "")}`;
-        const dosage = [ex.sets, ex.reps, ex.hold].filter(Boolean).join(" • ");
         return `
           <div class="${cardCls}" onclick="openExerciseStep(${idx})">
             <div class="ex-header">
               <div>
                 <div class="ex-title">${idx + 1}. ${escapeHtml(ex.name)}</div>
-                <div class="ex-dosage">${escapeHtml(dosage)}</div>
               </div>
               <span class="ex-badge ${badgeCls}">${badgeTxt}</span>
             </div>
@@ -244,7 +242,6 @@ function renderOverviewAndStage() {
     const isSkip = skippedSet.has(ex.name);
     const badgeCls = isDone ? "done" : (isSkip ? "skipped" : "pending");
     const badgeTxt = isDone ? "✓ Done" : (isSkip ? "⏭ Skipped" : `Step ${currentStep + 1}`);
-    const dosage = [ex.sets, ex.reps, ex.hold].filter(Boolean).join(" • ");
     const videoHtml = buildVideoEmbedHtml(ex.video_url);
     document.getElementById("focus-step-label").textContent = `Exercise ${currentStep + 1} of ${total}`;
 
@@ -253,7 +250,6 @@ function renderOverviewAndStage() {
         <div class="ex-header" style="cursor:default;">
           <div>
             <div class="ex-title">${currentStep + 1}. ${escapeHtml(ex.name)}</div>
-            <div class="ex-dosage">${escapeHtml(dosage)}</div>
           </div>
           <span class="ex-badge ${badgeCls}">${badgeTxt}</span>
         </div>
