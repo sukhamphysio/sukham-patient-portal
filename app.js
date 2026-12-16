@@ -9,9 +9,10 @@ let verifiedPin = localStorage.getItem(storageKey) || "";
 let exercises = [];
 let completedSet = new Set();
 let skippedSet = new Set();
-let activeStage = "overview"; // 'overview' | 'exercise' | 'checkin'
+let activeStage = "overview"; // 'overview' | 'exercise' | 'all-exercises' | 'checkin' | 'complete'
 let currentStep = 0;
 let isSavingLog = false;
+let vasInteracted = false;
 let currentSessionNo = 1;
 let todaySessionsCount = 0;
 
@@ -23,7 +24,7 @@ function showView(id) {
 
 function showStage(stage) {
   activeStage = stage;
-  ["stage-overview", "stage-exercise", "stage-all-exercises", "stage-checkin"].forEach(s => {
+  ["stage-overview", "stage-exercise", "stage-all-exercises", "stage-checkin", "stage-complete"].forEach(s => {
     document.getElementById(s)?.classList.toggle("hidden", s !== `stage-${stage}`);
   });
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -34,10 +35,18 @@ function getTodayLocal() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function updateVasBadge(val) {
+function updateVasBadge(val, rated = true) {
   const n = Number(val);
   const badge = document.getElementById("pain-val-badge");
+  const slider = document.getElementById("pain-slider");
   if (!badge) return;
+  if (!rated) {
+    badge.textContent = "Not Rated Yet";
+    badge.className = "vas-pill vas-unrated";
+    slider?.classList.add("unrated");
+    return;
+  }
+  slider?.classList.remove("unrated");
   let txt = `${n} / 10 (No Pain)`;
   let cls = "vas-none";
   if (n >= 1 && n <= 3) { txt = `${n} / 10 (Mild)`; cls = "vas-mild"; }
@@ -107,15 +116,20 @@ async function verifyAndLoad(pin) {
       try { JSON.parse(latest.completed_json || "[]").forEach(x => completedSet.add(x)); } catch (_) {}
       try { JSON.parse(latest.skipped_json || "[]").forEach(x => skippedSet.add(x)); } catch (_) {}
       if (latest.pain_score !== null && latest.pain_score !== undefined) {
+        vasInteracted = true;
         document.getElementById("pain-slider").value = latest.pain_score;
-        updateVasBadge(latest.pain_score);
+        updateVasBadge(latest.pain_score, true);
+      } else {
+        vasInteracted = false;
+        updateVasBadge(3, false);
       }
       if (latest.patient_note) {
         document.getElementById("patient-note-input").value = latest.patient_note;
       }
     } else {
       currentSessionNo = Math.min(2, todayLogs.length + 1);
-      updateVasBadge(document.getElementById("pain-slider")?.value || 3);
+      vasInteracted = false;
+      updateVasBadge(3, false);
       document.getElementById("patient-note-input").value = "";
     }
 
@@ -220,12 +234,6 @@ function renderOverviewAndStage() {
     const badgeTxt = isDone ? "✓ Done" : (isSkip ? "⏭ Skipped" : `Step ${currentStep + 1}`);
     const dosage = [ex.sets, ex.reps, ex.hold].filter(Boolean).join(" • ");
     const videoHtml = buildVideoEmbedHtml(ex.video_url);
-    const holdMatch = String(ex.hold || "").match(/(\d+)\s*(s|sec|m|min)/i);
-    let defaultHoldSecs = 10;
-    if (holdMatch) {
-      const val = parseInt(holdMatch[1], 10);
-      defaultHoldSecs = holdMatch[2].toLowerCase().startsWith("m") ? Math.min(180, val * 60) : Math.min(180, Math.max(3, val));
-    }
     document.getElementById("focus-step-label").textContent = `Exercise ${currentStep + 1} of ${total}`;
 
     stageEl.innerHTML = `
@@ -240,15 +248,6 @@ function renderOverviewAndStage() {
         <div class="ex-body">
           ${videoHtml}
           ${ex.notes ? `<div class="ex-notes">${escapeHtml(ex.notes)}</div>` : ""}
-          <div class="hold-timer-box">
-            <div class="hold-presets">
-              <span style="font-size:12px; font-weight:700; color:#5D2B7E;">⏱ Hold:</span>
-              <button type="button" class="hold-chip" onclick="startHoldCountdown(${currentStep}, 5)">5s</button>
-              <button type="button" class="hold-chip" onclick="startHoldCountdown(${currentStep}, 10)">10s</button>
-              <button type="button" class="hold-chip" onclick="startHoldCountdown(${currentStep}, 30)">30s</button>
-            </div>
-            <button type="button" class="hold-start-btn" id="hold-btn-${currentStep}" onclick="startHoldCountdown(${currentStep}, ${defaultHoldSecs})">▶ Start ${defaultHoldSecs}s</button>
-          </div>
           <div class="ex-actions">
             <button type="button" class="btn btn-prev" onclick="openExerciseStep(${currentStep - 1})" ${currentStep === 0 ? "disabled" : ""}>← Prev</button>
             <button type="button" class="btn btn-done" onclick="markExercise(${currentStep}, 'done')">✓ Done</button>
@@ -261,19 +260,16 @@ function renderOverviewAndStage() {
 }
 
 window.openOverview = () => {
-  clearInterval(holdTimerInterval);
   renderOverviewAndStage();
   showStage("overview");
 };
 
 window.openAllExercises = () => {
-  clearInterval(holdTimerInterval);
   renderOverviewAndStage();
   showStage("all-exercises");
 };
 
 window.openCheckinStage = () => {
-  clearInterval(holdTimerInterval);
   renderOverviewAndStage();
   showStage("checkin");
 };
@@ -287,7 +283,6 @@ window.openLastExercise = () => {
 };
 
 window.openExerciseStep = (idx) => {
-  clearInterval(holdTimerInterval);
   if (idx >= exercises.length) {
     renderOverviewAndStage();
     showStage("checkin");
@@ -299,7 +294,6 @@ window.openExerciseStep = (idx) => {
 };
 
 window.markExercise = (idx, action) => {
-  clearInterval(holdTimerInterval);
   const ex = exercises[idx];
   if (!ex) return;
   if (action === "done") {
@@ -323,8 +317,23 @@ async function saveDailyLog(silent = false) {
   if (isSavingLog) return;
   const btn = document.getElementById("btn-save-today-log");
   const msgEl = document.getElementById("save-status-msg");
-  const painVal = Number(document.getElementById("pain-slider").value);
+  const painCard = document.getElementById("pain-card-box");
+  const painVal = vasInteracted ? Number(document.getElementById("pain-slider").value) : null;
   const noteVal = document.getElementById("patient-note-input").value.trim();
+
+  if (!silent && !vasInteracted) {
+    if (msgEl) {
+      msgEl.textContent = "👆 Please slide or tap your pain score (0–10) above before saving.";
+      msgEl.style.color = "#DC2626";
+      msgEl.classList.remove("hidden");
+    }
+    if (painCard) {
+      painCard.classList.remove("vas-shake");
+      void painCard.offsetWidth;
+      painCard.classList.add("vas-shake");
+    }
+    return;
+  }
 
   isSavingLog = true;
   if (btn && !silent) {
@@ -351,11 +360,22 @@ async function saveDailyLog(silent = false) {
       todaySessionsCount = Math.max(todaySessionsCount, currentSessionNo);
       renderSessionBannerNote();
       const nowTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      msgEl.textContent = `✓ Round #${currentSessionNo} saved at ${nowTime} — Dr. Disha can view your update!`;
-      msgEl.classList.remove("hidden");
+      const doneCount = exercises.filter(e => completedSet.has(e.name)).length;
+      const painBadgeText = document.getElementById("pain-val-badge")?.textContent || `${painVal}/10`;
+      const titleEl = document.getElementById("complete-title");
+      const sumEl = document.getElementById("complete-summary-text");
+      const pillEl = document.getElementById("complete-stats-pill");
+      const r2Btn = document.getElementById("btn-complete-round2");
+      if (titleEl) titleEl.textContent = currentSessionNo > 1 ? "Done with Round #2 Today!" : "Done with Today's Exercises!";
+      if (sumEl) sumEl.textContent = `Great job! Your Round #${currentSessionNo} progress was synced with Dr. Disha at ${nowTime}.`;
+      if (pillEl) pillEl.textContent = `${doneCount}/${exercises.length} Exercises Done • Pain: ${painBadgeText}`;
+      if (r2Btn) r2Btn.classList.toggle("hidden", !(currentSessionNo < 2 && todaySessionsCount < 2));
+      if (msgEl) msgEl.classList.add("hidden");
+      showStage("complete");
     }
   } catch (_) {
-    if (!silent) {
+    if (!silent && msgEl) {
+      msgEl.style.color = "#DC2626";
       msgEl.textContent = "Could not save right now. Check internet.";
       msgEl.classList.remove("hidden");
     }
@@ -392,45 +412,13 @@ window.startAnotherRoundToday = () => {
   completedSet = new Set();
   skippedSet = new Set();
   currentStep = 0;
+  vasInteracted = false;
+  updateVasBadge(3, false);
   document.getElementById("patient-note-input").value = "";
   document.getElementById("save-status-msg")?.classList.add("hidden");
   renderOverviewAndStage();
   renderSessionBannerNote();
   openExerciseStep(0);
-};
-
-let holdTimerInterval = null;
-window.startHoldCountdown = (idx, secs) => {
-  clearInterval(holdTimerInterval);
-  let rem = Number(secs) || 10;
-  const btn = document.getElementById(`hold-btn-${idx}`);
-  if (!btn) return;
-  btn.textContent = `⏱ ${rem}s...`;
-  btn.style.background = "#059669";
-  holdTimerInterval = setInterval(() => {
-    rem -= 1;
-    const curBtn = document.getElementById(`hold-btn-${idx}`);
-    if (!curBtn) { clearInterval(holdTimerInterval); return; }
-    if (rem <= 0) {
-      clearInterval(holdTimerInterval);
-      curBtn.textContent = "✓ Hold Complete!";
-      curBtn.style.background = "#16A34A";
-      try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = ctx.createOscillator();
-        osc.frequency.value = 880;
-        osc.connect(ctx.destination);
-        osc.start();
-        setTimeout(() => { osc.stop(); ctx.close(); }, 180);
-      } catch (_) {}
-      setTimeout(() => {
-        const b = document.getElementById(`hold-btn-${idx}`);
-        if (b) { b.textContent = `▶ Start ${secs}s`; b.style.background = "#5D2B7E"; }
-      }, 1600);
-    } else {
-      curBtn.textContent = `⏱ ${rem}s...`;
-    }
-  }, 1000);
 };
 
 const largeTextBtn = document.getElementById("btn-toggle-large-text");
@@ -457,11 +445,6 @@ document.getElementById("btn-start-guided")?.addEventListener("click", () => {
   }
 });
 
-document.getElementById("btn-goto-checkin-from-overview")?.addEventListener("click", () => {
-  renderOverviewAndStage();
-  showStage("checkin");
-});
-
 function escapeHtml(s) {
   return String(s || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
@@ -477,8 +460,19 @@ document.getElementById("btn-verify-pin")?.addEventListener("click", () => {
   verifyAndLoad(pin);
 });
 
-document.getElementById("pain-slider")?.addEventListener("input", (e) => {
-  updateVasBadge(e.target.value);
+function setPainRating(val) {
+  vasInteracted = true;
+  const slider = document.getElementById("pain-slider");
+  if (slider) slider.value = val;
+  updateVasBadge(val, true);
+  document.getElementById("save-status-msg")?.classList.add("hidden");
+  document.getElementById("pain-card-box")?.classList.remove("vas-shake");
+}
+
+document.getElementById("pain-slider")?.addEventListener("input", (e) => setPainRating(e.target.value));
+document.getElementById("pain-slider")?.addEventListener("change", (e) => setPainRating(e.target.value));
+document.querySelectorAll(".vas-tap-lbl").forEach(btn => {
+  btn.addEventListener("click", () => setPainRating(btn.dataset.val));
 });
 
 document.getElementById("btn-save-today-log")?.addEventListener("click", () => saveDailyLog(false));

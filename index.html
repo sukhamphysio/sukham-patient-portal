@@ -74,8 +74,8 @@
 
     <!-- Active Guided 3-Stage Flow -->
     <section id="view-active" class="hidden">
-      <!-- STAGE 1: CLEAN START SCREEN (Zero clutter, matches Screenshot 1) -->
-      <div id="stage-overview" class="stage-panel">
+      <!-- STAGE 1: CLEAN START SCREEN (Zero clutter) -->
+      <div id="stage-overview" class="stage-panel start-screen-panel">
         <div class="card patient-banner">
           <div class="patient-banner-top">
             <div>
@@ -96,11 +96,7 @@
 
         <button type="button" id="btn-start-guided" class="btn btn-primary btn-full btn-start-hero">▶ Start Exercises</button>
 
-        <div class="start-secondary-links">
-          <button type="button" class="view-mode-link" onclick="openAllExercises()">📋 View All Exercises</button>
-          <span class="link-sep">•</span>
-          <button type="button" id="btn-goto-checkin-from-overview" class="view-mode-link">📊 Today's Check-In</button>
-        </div>
+        <p class="start-sync-note">🔒 Your daily progress syncs directly with Dr. Disha</p>
       </div>
 
       <!-- STAGE 2: FOCUS SINGLE-EXERCISE PAGE (Zero Scroll Clutter) -->
@@ -137,19 +133,42 @@
           <span id="checkin-done-pill" class="pct-pill">Done</span>
         </div>
 
-        <div class="card pain-card slide-animate">
+        <div id="pain-card-box" class="card pain-card slide-animate">
           <div class="pain-header-row">
             <h3>📊 Today's Check-In</h3>
-            <span id="pain-val-badge" class="vas-pill vas-mild">3 / 10 (Mild)</span>
+            <span id="pain-val-badge" class="vas-pill vas-unrated">Not Rated Yet</span>
           </div>
-          <label class="pain-label">Visual Pain Score (VAS 0–10):</label>
-          <input type="range" id="pain-slider" min="0" max="10" value="3" class="pain-slider-vas">
+          <label class="pain-label">How is your pain today? (Slide or tap 0–10):</label>
+          <input type="range" id="pain-slider" min="0" max="10" value="3" class="pain-slider-vas unrated">
           <div class="pain-scale-labels">
-            <span>0 (None)</span><span>2 (Mild)</span><span>4 (Moderate)</span><span>6 (Severe)</span><span>8 (Intense)</span><span>10 (Worst)</span>
+            <button type="button" class="vas-tap-lbl" data-val="0">0<br>(None)</button>
+            <button type="button" class="vas-tap-lbl" data-val="2">2<br>(Mild)</button>
+            <button type="button" class="vas-tap-lbl" data-val="4">4<br>(Mod)</button>
+            <button type="button" class="vas-tap-lbl" data-val="6">6<br>(Severe)</button>
+            <button type="button" class="vas-tap-lbl" data-val="8">8<br>(Intense)</button>
+            <button type="button" class="vas-tap-lbl" data-val="10">10<br>(Worst)</button>
           </div>
           <textarea id="patient-note-input" rows="2" placeholder="Write any note for Dr. Disha (e.g. felt stretch on knee bend)..." class="note-box"></textarea>
           <button id="btn-save-today-log" class="btn btn-primary btn-full">✓ Save Today's Progress</button>
           <p id="save-status-msg" class="save-msg hidden"></p>
+        </div>
+
+        <div class="focus-footer-note">
+          <button type="button" class="view-mode-link" onclick="openAllExercises()">📋 Click here to view all exercises</button>
+        </div>
+      </div>
+
+      <!-- STAGE 5: COMPLETION / DONE FOR TODAY SCREEN -->
+      <div id="stage-complete" class="stage-panel hidden">
+        <div class="card center-card complete-hero-card slide-animate">
+          <div class="complete-check-circle">✓</div>
+          <h2 id="complete-title" class="complete-title">Done with Today's Exercises!</h2>
+          <p id="complete-summary-text" class="muted"></p>
+          <div id="complete-stats-pill" class="pill-badge"></div>
+          <div class="btn-stack" style="margin-top:6px;">
+            <button type="button" id="btn-complete-round2" class="btn btn-outline btn-full hidden" onclick="startAnotherRoundToday()">🔄 Start Round #2 Today</button>
+            <button type="button" class="btn btn-primary btn-full" onclick="openOverview()">← Back to Home</button>
+          </div>
         </div>
 
         <div class="card video-consult-card">
@@ -157,10 +176,6 @@
           <h3 style="font-size:15px; margin:6px 0 4px;">Need Live Form Correction from Home?</h3>
           <p class="video-desc">Book a <strong>Live WhatsApp Video Assessment &amp; Exercise Session (Chargeable)</strong> from the comfort of your home.</p>
           <a id="btn-book-video-call" href="#" class="btn btn-whatsapp btn-full" style="margin-top:10px;">💬 Schedule WhatsApp Video Session</a>
-        </div>
-
-        <div class="focus-footer-note">
-          <button type="button" class="view-mode-link" onclick="openAllExercises()">📋 Click here to view all exercises</button>
         </div>
       </div>
     </section>
