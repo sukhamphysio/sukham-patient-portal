@@ -191,17 +191,18 @@ function renderOverviewAndStage() {
 
   const startBtn = document.getElementById("btn-start-guided");
   if (startBtn) {
+    const playIc = `<svg class="ic" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>`;
     const nextPending = exercises.findIndex(e => !completedSet.has(e.name) && !skippedSet.has(e.name));
     if (total === 0) {
       startBtn.classList.add("hidden");
     } else {
       startBtn.classList.remove("hidden");
       if (doneCount === 0 && skippedSet.size === 0) {
-        startBtn.textContent = `▶ Start Exercises (${total})`;
+        startBtn.innerHTML = `${playIc} Start Exercises (${total})`;
       } else if (nextPending >= 0) {
-        startBtn.textContent = `▶ Continue Exercises (${nextPending + 1}/${total})`;
+        startBtn.innerHTML = `${playIc} Continue Exercises (${nextPending + 1}/${total})`;
       } else {
-        startBtn.textContent = `▶ Start Exercises`;
+        startBtn.innerHTML = `${playIc} Start Exercises`;
       }
     }
   }
@@ -261,11 +262,14 @@ function renderOverviewAndStage() {
           ${videoHtml}
           ${ex.notes ? `<div class="ex-notes">${escapeHtml(ex.notes)}</div>` : ""}
           <div class="ex-actions">
-            <button type="button" class="btn btn-prev" onclick="openExerciseStep(${currentStep - 1})" ${currentStep === 0 ? "disabled" : ""}>← Prev</button>
+            <button type="button" class="btn btn-prev" onclick="openExerciseStep(${currentStep - 1})" ${currentStep === 0 ? "disabled" : ""}>
+              <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+              Prev
+            </button>
             ${isSessionLocked
-              ? `<button type="button" class="btn btn-done" onclick="openExerciseStep(${currentStep + 1})">${currentStep + 1 < total ? "Next Exercise →" : "View Today's Status →"}</button>`
-              : `<button type="button" class="btn btn-done" onclick="markExercise(${currentStep}, 'done')">✓ Done</button>
-                 <button type="button" class="btn btn-skip" onclick="markExercise(${currentStep}, 'skip')">⏭ Skip</button>`
+              ? `<button type="button" class="btn btn-done" onclick="openExerciseStep(${currentStep + 1})">${currentStep + 1 < total ? "Next Exercise" : "View Today's Status"} <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></button>`
+              : `<button type="button" class="btn btn-done" onclick="markExercise(${currentStep}, 'done')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Done</button>
+                 <button type="button" class="btn btn-skip" onclick="markExercise(${currentStep}, 'skip')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg> Skip</button>`
             }
           </div>
         </div>
