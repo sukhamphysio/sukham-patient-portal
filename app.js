@@ -1,5 +1,7 @@
-// Configure your deployed Cloudflare Worker URL here:
-const API_BASE = "https://sukham-patient-portal.sukhamphysio.workers.dev";
+// Configure your deployed Cloudflare Worker URL here (uses dev worker automatically on localhost/127.0.0.1):
+const API_BASE = (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost")
+    ? "https://sukham-patient-portal-dev.sukhamphysio.workers.dev"
+    : "https://sukham-patient-portal.sukhamphysio.workers.dev";
 
 const params = new URLSearchParams(window.location.search);
 const token = (params.get("t") || "").trim();
@@ -21,9 +23,13 @@ function getDraftKey() {
 }
 function saveDraftToLocal() {
   try {
+    const painEl = document.getElementById("pain-slider");
+    const noteEl = document.getElementById("patient-note-input");
     localStorage.setItem(getDraftKey(), JSON.stringify({
       completed: Array.from(completedSet),
-      skipped: Array.from(skippedSet)
+      skipped: Array.from(skippedSet),
+      pain: vasInteracted && painEl ? parseInt(painEl.value, 10) : null,
+      note: noteEl ? noteEl.value : ""
     }));
   } catch (_) {}
 }
@@ -34,6 +40,16 @@ function loadDraftFromLocal() {
     const d = JSON.parse(raw);
     if (Array.isArray(d.completed)) d.completed.forEach(x => completedSet.add(x));
     if (Array.isArray(d.skipped)) d.skipped.forEach(x => skippedSet.add(x));
+    if (d.pain != null && !isNaN(Number(d.pain))) {
+      const painEl = document.getElementById("pain-slider");
+      if (painEl) painEl.value = String(d.pain);
+      vasInteracted = true;
+      updateVasBadge(Number(d.pain), true);
+    }
+    if (typeof d.note === "string" && d.note) {
+      const noteEl = document.getElementById("patient-note-input");
+      if (noteEl) noteEl.value = d.note;
+    }
   } catch (_) {}
 }
 function clearDraftFromLocal() {
@@ -84,17 +100,42 @@ function updateVasBadge(val, rated = true) {
 function buildVideoEmbedHtml(url) {
   const raw = String(url || "").trim();
   if (!raw) return "";
-  const ytMatch = raw.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
-  if (ytMatch) {
-    return `<iframe class="video-frame" src="https://www.youtube-nocookie.com/embed/${ytMatch[1]}?rel=0" allowfullscreen loading="lazy"></iframe>`;
+  let parsed = null;
+  try {
+    parsed = new URL(raw);
+  } catch (_) {
+    return "";
   }
-  if (raw.includes("mediadelivery.net/embed/") || raw.includes("iframe")) {
-    return `<iframe class="video-frame" src="${raw}" allowfullscreen loading="lazy"></iframe>`;
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    return "";
   }
-  return `<a href="${raw}" target="_blank" rel="noopener" class="btn btn-outline btn-full">▶ Open Exercise Video</a>`;
+  const host = parsed.hostname.toLowerCase();
+  let ytId = null;
+  if (host === "youtu.be") {
+    ytId = parsed.pathname.replace(/^\/+/, "").split("/")[0];
+  } else if (host === "youtube.com" || host.endsWith(".youtube.com")) {
+    if (parsed.pathname.startsWith("/watch")) {
+      ytId = parsed.searchParams.get("v");
+    } else {
+      const m = parsed.pathname.match(/^\/(?:shorts|embed|live)\/([A-Za-z0-9_-]{6,})/);
+      if (m) ytId = m[1];
+    }
+  }
+  if (ytId && /^[A-Za-z0-9_-]{6,}$/.test(ytId)) {
+    return `<iframe class="video-frame" src="https://www.youtube-nocookie.com/embed/${escapeHtml(ytId)}?rel=0" allowfullscreen loading="lazy"></iframe>`;
+  }
+  const safeUrl = escapeHtml(parsed.href);
+  if (parsed.protocol === "https:" && (host === "mediadelivery.net" || host.endsWith(".mediadelivery.net")) && parsed.pathname.includes("/embed/")) {
+    return `<iframe class="video-frame" src="${safeUrl}" allowfullscreen loading="lazy"></iframe>`;
+  }
+  return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-full">▶ Open Exercise Video</a>`;
 }
 
 async function verifyAndLoad(pin) {
+  if (verifyAndLoad._busy) return;
+  verifyAndLoad._busy = true;
+  const unlockBtn = document.getElementById("btn-verify-pin");
+  if (unlockBtn) unlockBtn.disabled = true;
   showView("view-loading");
   try {
     const resp = await fetch(`${API_BASE}/api/portal/verify`, {
@@ -102,7 +143,8 @@ async function verifyAndLoad(pin) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ token, pin_last4: pin, log_date: getTodayLocal() })
     });
-    const data = await resp.json();
+    let data = {};
+    try { data = await resp.json(); } catch (_) { data = {}; }
     if (!resp.ok || !data.success) {
       if (data.code === "BAD_PIN" || data.code === "LOCKED") {
         localStorage.removeItem(storageKey);
@@ -141,6 +183,8 @@ async function verifyAndLoad(pin) {
       isSessionLocked = false;
       lockedPainScore = null;
       vasInteracted = false;
+      const painSlider = document.getElementById("pain-slider");
+      if (painSlider) painSlider.value = "3";
       updateVasBadge(3, false);
       document.getElementById("patient-note-input").value = "";
       loadDraftFromLocal();
@@ -160,6 +204,9 @@ async function verifyAndLoad(pin) {
   } catch (err) {
     document.getElementById("error-message").textContent = "Unable to connect right now. Please check your internet and try again.";
     showView("view-error");
+  } finally {
+    verifyAndLoad._busy = false;
+    if (unlockBtn) unlockBtn.disabled = false;
   }
 }
 
@@ -193,17 +240,15 @@ function renderOverviewAndStage() {
   if (startBtn) {
     const playIc = `<svg class="ic" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>`;
     const nextPending = exercises.findIndex(e => !completedSet.has(e.name) && !skippedSet.has(e.name));
+    startBtn.classList.remove("hidden");
     if (total === 0) {
-      startBtn.classList.add("hidden");
+      startBtn.innerHTML = `${playIc} Daily Pain Check-In`;
+    } else if (doneCount === 0 && skippedSet.size === 0) {
+      startBtn.innerHTML = `${playIc} Start Exercises (${total})`;
+    } else if (nextPending >= 0) {
+      startBtn.innerHTML = `${playIc} Continue Exercises (${nextPending + 1}/${total})`;
     } else {
-      startBtn.classList.remove("hidden");
-      if (doneCount === 0 && skippedSet.size === 0) {
-        startBtn.innerHTML = `${playIc} Start Exercises (${total})`;
-      } else if (nextPending >= 0) {
-        startBtn.innerHTML = `${playIc} Continue Exercises (${nextPending + 1}/${total})`;
-      } else {
-        startBtn.innerHTML = `${playIc} Start Exercises`;
-      }
+      startBtn.innerHTML = `${playIc} Start Exercises`;
     }
   }
   const allExCountEl = document.getElementById("all-ex-count-label");
@@ -399,8 +444,9 @@ async function saveDailyLog() {
         patient_note: noteVal
       })
     });
-    const res = await resp.json();
-    if (res.success) {
+    let res = {};
+    try { res = await resp.json(); } catch (_) { res = {}; }
+    if (resp.ok && res.success) {
       clearDraftFromLocal();
       isSessionLocked = true;
       lockedPainScore = painVal;
@@ -472,13 +518,22 @@ function escapeHtml(s) {
 
 document.getElementById("btn-verify-pin")?.addEventListener("click", () => {
   const pin = (document.getElementById("pin-input").value || "").trim();
-  if (pin.length !== 4) {
+  if (!/^\d{4}$/.test(pin)) {
     const errEl = document.getElementById("pin-error");
-    errEl.textContent = "Please enter 4 digits.";
+    errEl.textContent = "Please enter 4 numeric digits.";
     errEl.classList.remove("hidden");
     return;
   }
   verifyAndLoad(pin);
+});
+document.getElementById("pin-input")?.addEventListener("input", () => {
+  document.getElementById("pin-error")?.classList.add("hidden");
+});
+document.getElementById("pin-input")?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    document.getElementById("btn-verify-pin")?.click();
+  }
 });
 
 function setPainRating(val) {
@@ -497,6 +552,15 @@ document.querySelectorAll(".vas-tap-lbl").forEach(btn => {
 });
 
 document.getElementById("btn-save-today-log")?.addEventListener("click", () => saveDailyLog(false));
+document.getElementById("btn-error-retry")?.addEventListener("click", () => {
+  if (!token) return;
+  const savedPin = verifiedPin || localStorage.getItem(storageKey) || (document.getElementById("pin-input")?.value || "").trim();
+  if (/^\d{4}$/.test(savedPin || "")) {
+    verifyAndLoad(savedPin);
+  } else {
+    showView("view-pin");
+  }
+});
 
 if (!token) {
   document.getElementById("error-message").textContent = "No patient link token found. Please open the link sent by Sukham Physio on WhatsApp.";

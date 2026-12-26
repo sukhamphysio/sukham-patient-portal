@@ -55,6 +55,7 @@
       </div>
       <h2>Link Unavailable</h2>
       <p id="error-message" class="muted">This Home Exercise Program link is invalid or has been replaced by a newer link.</p>
+      <button type="button" id="btn-error-retry" class="btn btn-outline btn-full" style="margin-bottom: 10px;">Try Again</button>
       <a href="https://wa.me/917447862720?text=Hello%20Sukham%20Physio%2C%20please%20send%20my%20Home%20Exercise%20Program%20link." class="btn btn-whatsapp btn-full">
         <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
         Message Sukham Physio
@@ -189,7 +190,7 @@
             <button type="button" class="vas-tap-lbl" data-val="8">8<br>(Intense)</button>
             <button type="button" class="vas-tap-lbl" data-val="10">10<br>(Worst)</button>
           </div>
-          <textarea id="patient-note-input" rows="2" placeholder="Write any note for Dr. Disha (e.g. felt stretch on knee bend)..." class="note-box"></textarea>
+          <textarea id="patient-note-input" rows="2" maxlength="300" placeholder="Write any note for Dr. Disha (e.g. felt stretch on knee bend)..." class="note-box"></textarea>
           <button id="btn-save-today-log" class="btn btn-primary btn-full">
             <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
             Save Today's Progress
