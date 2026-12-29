@@ -18,6 +18,13 @@ let vasInteracted = false;
 let isSessionLocked = false;
 let lockedPainScore = null;
 
+let activePortalDate = "";
+function getTodayLocal() {
+  if (activePortalDate) return activePortalDate;
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 function getDraftKey() {
   return `sukham_draft_${token}_${getTodayLocal()}`;
 }
@@ -68,11 +75,6 @@ function showStage(stage) {
     document.getElementById(s)?.classList.toggle("hidden", s !== `stage-${stage}`);
   });
   window.scrollTo({ top: 0, behavior: "smooth" });
-}
-
-function getTodayLocal() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 function updateVasBadge(val, rated = true) {
@@ -134,6 +136,8 @@ function buildVideoEmbedHtml(url) {
 async function verifyAndLoad(pin) {
   if (verifyAndLoad._busy) return;
   verifyAndLoad._busy = true;
+  const dNow = new Date();
+  activePortalDate = `${dNow.getFullYear()}-${String(dNow.getMonth() + 1).padStart(2, "0")}-${String(dNow.getDate()).padStart(2, "0")}`;
   const unlockBtn = document.getElementById("btn-verify-pin");
   if (unlockBtn) unlockBtn.disabled = true;
   showView("view-loading");
@@ -212,7 +216,7 @@ async function verifyAndLoad(pin) {
 
 function renderEndedScreen(data) {
   const c = data.clinic || {};
-  document.getElementById("ended-greeting").textContent = `Hello, ${data.patient_name || "there"}! 👋`;
+  document.getElementById("ended-greeting").textContent = `Hello, ${data.patient_name || "there"}`;
   if (c.phone) {
     document.getElementById("ended-phone").textContent = c.phone;
     document.getElementById("btn-ended-call").href = `tel:${c.phone.replace(/\s+/g, "")}`;
@@ -264,7 +268,7 @@ function renderOverviewAndStage() {
         const isDone = completedSet.has(ex.name);
         const isSkip = skippedSet.has(ex.name);
         const badgeCls = isDone ? "done" : (isSkip ? "skipped" : "pending");
-        const badgeTxt = isDone ? "✓ Done" : (isSkip ? "⏭ Skipped" : `Tap to Start`);
+        const badgeTxt = isDone ? "✓ Done" : (isSkip ? "Skipped" : `Tap to Start`);
         const cardCls = `ex-card ${isDone ? "is-done" : (isSkip ? "is-skipped" : "")}`;
         const dosage = [ex.sets, ex.reps, ex.hold].filter(Boolean).join(" • ");
         return `
@@ -282,14 +286,15 @@ function renderOverviewAndStage() {
     }
   }
 
-  // Focus Single-Exercise Stage
+  // Focus Single-Exercise Stage (only rebuild when exercise stage is active to avoid tearing down video iframe)
   const stageEl = document.getElementById("exercise-stage");
-  if (stageEl && total > 0 && currentStep < total) {
+  const isExerciseStageVisible = !document.getElementById("stage-exercise")?.classList.contains("hidden");
+  if (stageEl && isExerciseStageVisible && total > 0 && currentStep < total) {
     const ex = exercises[currentStep];
     const isDone = completedSet.has(ex.name);
     const isSkip = skippedSet.has(ex.name);
     const badgeCls = isDone ? "done" : (isSkip ? "skipped" : "pending");
-    const badgeTxt = isDone ? "✓ Done" : (isSkip ? "⏭ Skipped" : `Step ${currentStep + 1}`);
+    const badgeTxt = isDone ? "✓ Done" : (isSkip ? "Skipped" : `Step ${currentStep + 1}`);
     const dosage = [ex.sets, ex.reps, ex.hold].filter(Boolean).join(" • ");
     const videoHtml = buildVideoEmbedHtml(ex.video_url);
     document.getElementById("focus-step-label").textContent = `Exercise ${currentStep + 1} of ${total}`;
@@ -346,18 +351,18 @@ function renderOverviewAndStage() {
 }
 
 window.openOverview = () => {
-  renderOverviewAndStage();
   showStage("overview");
+  renderOverviewAndStage();
 };
 
 window.openAllExercises = () => {
-  renderOverviewAndStage();
   showStage("all-exercises");
+  renderOverviewAndStage();
 };
 
 window.openCheckinStage = () => {
-  renderOverviewAndStage();
   showStage("checkin");
+  renderOverviewAndStage();
 };
 
 window.openLastExercise = () => {
@@ -370,13 +375,13 @@ window.openLastExercise = () => {
 
 window.openExerciseStep = (idx) => {
   if (idx >= exercises.length) {
-    renderOverviewAndStage();
     showStage("checkin");
+    renderOverviewAndStage();
     return;
   }
   currentStep = Math.max(0, idx);
-  renderOverviewAndStage();
   showStage("exercise");
+  renderOverviewAndStage();
 };
 
 window.markExercise = (idx, action) => {
@@ -412,7 +417,7 @@ async function saveDailyLog() {
 
   if (!vasInteracted || painVal === null) {
     if (msgEl) {
-      msgEl.textContent = "👆 Please slide or tap your pain score (0–10) above before saving.";
+      msgEl.textContent = "Please slide or tap your pain score (0–10) above before saving.";
       msgEl.style.color = "#DC2626";
       msgEl.classList.remove("hidden");
     }
@@ -541,9 +546,12 @@ function setPainRating(val) {
   const slider = document.getElementById("pain-slider");
   if (slider) slider.value = val;
   updateVasBadge(val, true);
+  saveDraftToLocal();
   document.getElementById("save-status-msg")?.classList.add("hidden");
   document.getElementById("pain-card-box")?.classList.remove("vas-shake");
 }
+
+document.getElementById("patient-note-input")?.addEventListener("input", () => saveDraftToLocal());
 
 document.getElementById("pain-slider")?.addEventListener("input", (e) => setPainRating(e.target.value));
 document.getElementById("pain-slider")?.addEventListener("change", (e) => setPainRating(e.target.value));
